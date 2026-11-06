@@ -406,6 +406,8 @@ export interface ChatComposerHandle {
     clipboardData: DataTransfer,
     options: { bypassAutoAttachment: boolean },
   ) => boolean;
+  /** Replaces the prompt with dictated text and, with `submit`, sends it as Enter would. */
+  setVoiceText: (text: string, submit: boolean) => void;
   citeAssistantText: (
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
@@ -4032,6 +4034,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setIsComposerModelPickerOpen(true);
   };
   const openModelPickerStable = useStableCallback(openModelPicker);
+  const setVoiceText = (text: string, submit: boolean) => {
+    promptRef.current = text;
+    setComposerDraftPrompt(composerDraftTarget, text);
+    const cursor = collapseExpandedComposerCursor(text, text.length);
+    setComposerCursor(cursor);
+    setComposerTrigger(detectComposerTrigger(text, text.length));
+    // Send-state derives from the rendered prompt, so submit after the new text renders.
+    if (submit) {
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() => submitComposerStable()),
+      );
+    }
+  };
+  const setVoiceTextStable = useStableCallback(setVoiceText);
 
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;
@@ -4081,6 +4097,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         countPreparingComposerImages(attachmentTargetKey) > 0 ||
         pendingDraftWork.has(attachmentTargetKey),
       insertTextAtEnd: insertComposerTextAtEndStable,
+      setVoiceText: setVoiceTextStable,
       pasteTextAtEnd: (clipboardData, options) => {
         if (!canInsertComposerText) return false;
         const shortcutArmed = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
