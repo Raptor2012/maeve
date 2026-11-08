@@ -209,7 +209,7 @@ import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
 import { copyActiveReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
-import { composeDictatedPrompt, subscribeVoiceDictation, userDraftText } from "../lib/desktopVoice";
+import { composeDictatedPrompt, subscribeVoiceDictation } from "../lib/desktopVoice";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
 import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
@@ -2255,13 +2255,8 @@ export default function ChatView(props: ChatViewProps) {
         return;
       }
       request.handled = true;
-      const current = composer.readSnapshot().value;
-      // Never send over, or discard, text the user typed themselves.
-      const submit = request.submit && userDraftText(current, request.replaces) === "";
-      request.heldForDraft = request.submit && !submit;
       composer.setVoiceText(
-        submit ? request.text : composeDictatedPrompt(current, request.text, request.replaces),
-        submit,
+        composeDictatedPrompt(composer.readSnapshot().value, request.text, request.replaces),
       );
     },
   );
