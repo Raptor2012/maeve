@@ -10,6 +10,7 @@ export {
   type VoiceRecorder,
   type VoiceRecorderStatus,
 } from "./controller.ts";
+export { ReplyReader } from "./replyText.ts";
 export {
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,

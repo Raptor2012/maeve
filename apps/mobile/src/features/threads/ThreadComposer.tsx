@@ -116,7 +116,16 @@ import {
   ComposerDictationError,
   ComposerDictationLevelPill,
   VoiceWaveform,
+  ComposerTalkAction,
 } from "../voice-input/ComposerDictationControl";
+import {
+  armVoiceReplies,
+  disarmVoiceReplies,
+  stopSpokenReply,
+  useVoiceAgentActivity,
+} from "../voice-input/threadVoiceReplies";
+import { VoiceOrb } from "../voice-input/VoiceOrb";
+import type { VoiceOrbState } from "../voice-input/voiceOrbPage";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
@@ -482,6 +491,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.draftHadText && (isRecordingDictation || voiceInput.state.phase === "transcribing");
   // The spoken message is the content, so Send takes the slot an empty draft gives to Stop or Resume.
   const dictationOwnsSend = isRecordingDictation || voiceInput.sendPending;
+  // Talking dictates and then reads the reply to what was said aloud.
+  const [talking, setTalking] = useState(false);
+  const spokenTurn = useRef(false);
+  const voiceRepliesRef = {
+    environmentId: props.environmentId,
+    threadId: props.selectedThread.id,
+  };
+  const voiceAgent = useVoiceAgentActivity(voiceRepliesRef);
+  const voicePhase = voiceInput.state.phase;
+  const voiceOrbState: VoiceOrbState | null =
+    voicePhase === "preparing" || voicePhase === "recording"
+      ? "dictating"
+      : voicePhase === "transcribing"
+        ? "processing"
+        : voiceAgent.speaking
+          ? "speaking"
+          : voiceAgent.armed && props.selectedThread.runtime?.activeRunId
+            ? "thinking"
+            : null;
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const offeredPromptSuggestion =
     draftMessage.length === 0 ? (props.promptSuggestion ?? null) : null;
@@ -587,6 +615,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
+  const toggleTalk = () => {
+    if (!talking) {
+      stopSpokenReply();
+      spokenTurn.current = true;
+      setTalking(true);
+      voiceInput.start();
+    } else if (voicePhase === "recording") {
+      void voiceInput.stop();
+    } else if (voicePhase !== "transcribing") {
+      voiceInput.cancel();
+    }
+  };
   const handleSend = async (followUp?: ActiveTurnComposerAction) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Sending now would leave a still-converting pasted image out of the turn, so wait for it.
@@ -600,6 +640,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
     inFlightThreadIdsRef.current.add(threadKey);
     await inputRef.current?.flushPendingInput();
+    if (spokenTurn.current) armVoiceReplies(voiceRepliesRef);
+    else disarmVoiceReplies(voiceRepliesRef);
+    spokenTurn.current = false;
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     const stillSendable = () => {
       const draft = getComposerDraftSnapshot(composerDraftKey);
@@ -637,6 +680,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       projectTitle: props.environmentLabel ?? "T3 Code",
     });
   };
+  const talkSawActivity = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the voice recorder's async phases, which end a talking turn outside React
+  useEffect(() => {
+    if (!talking) {
+      talkSawActivity.current = false;
+      return;
+    }
+    if (voicePhase !== "idle" && voicePhase !== "error") talkSawActivity.current = true;
+    else if (voicePhase === "error" || talkSawActivity.current) {
+      setTalking(false);
+    }
+  }, [talking, voicePhase]);
 
   const nativeImageSubmit = useSubmitAfterNativeImages({
     draftKey: composerDraftKey,
@@ -877,6 +932,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             tone="text"
             onPress={openSettings}
           />
+        ) : null}
+
+        {voiceOrbState ? (
+          <VoiceOrb state={voiceOrbState} audioLevels={voiceInput.audioLevels} />
         ) : null}
 
         <ComposerSurface
@@ -1168,6 +1227,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onStart={voiceInput.start}
                   onStop={voiceInput.stop}
                   onCancel={voiceInput.cancel}
+                />
+                <ComposerTalkAction
+                  size={usesLargeControls ? "large" : "regular"}
+                  isAvailable={voiceInput.isAvailable}
+                  disabled={isSubmissionLocked}
+                  active={talking}
+                  transcribing={talking && voicePhase === "transcribing"}
+                  audioLevels={voiceInput.audioLevels}
+                  onPress={toggleTalk}
                 />
                 {showStopAction && !dictationOwnsSend ? (
                   <ComposerActionButton
