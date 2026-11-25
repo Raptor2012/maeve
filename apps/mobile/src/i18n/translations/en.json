@@ -13916,5 +13916,9 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Remove from queue",
-  "a8edc9a3b31cf829": "Remove from queue?"
+  "a8edc9a3b31cf829": "Remove from queue?",
+  "2c75593496fdff5d": "Stop dictating",
+  "e3403752d00d96e7": "Dictate",
+  "2ba7719a628c9941": "Stop reading replies aloud",
+  "55d02091ec0c1637": "Read replies aloud"
 }
