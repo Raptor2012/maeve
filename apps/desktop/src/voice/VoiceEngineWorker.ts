@@ -2,6 +2,7 @@
 // native code and CPU work never touch the Electron main process.
 import { cleanupDictation } from "./engine/cleanup.ts";
 import { type LlamaServer, startLlamaServer } from "./engine/llamaServer.ts";
+import { routeToAgent } from "./engine/route.ts";
 import type { VoiceEngineEvent, VoiceEngineRequest } from "@t3tools/shared/voiceEngineProtocol";
 import { type Speech, startSpeech } from "@t3tools/shared/maeveSpeech";
 import { loadSpeechToText, type SpeechToText } from "./engine/speechToText.ts";
@@ -109,6 +110,31 @@ async function preview(request: Extract<VoiceEngineRequest, { type: "preview" }>
   }
 }
 
+async function hear(request: Extract<VoiceEngineRequest, { type: "hear" }>) {
+  if (!stt) {
+    send({ type: "error", id: request.id, message: "The voice engine is not ready." });
+    return;
+  }
+  try {
+    const start = performance.now();
+    const text = (await stt.transcribe(request.samples, request.sampleRate)).trim();
+    const heardAt = performance.now();
+    const agent = text ? await routeToAgent(text, llama?.url, request.agentSaid) : false;
+    send({
+      type: "heard",
+      id: request.id,
+      result: {
+        text,
+        agent,
+        speechToTextMs: heardAt - start,
+        routeMs: performance.now() - heardAt,
+      },
+    });
+  } catch (error) {
+    send({ type: "error", id: request.id, message: (error as Error).message });
+  }
+}
+
 function speak(request: Extract<VoiceEngineRequest, { type: "speak" }>) {
   if (!speech) {
     send({ type: "error", id: request.id, message: "The voice engine is not ready." });
@@ -135,6 +161,9 @@ process.on("message", (request: VoiceEngineRequest) => {
       break;
     case "preview":
       void preview(request);
+      break;
+    case "hear":
+      void hear(request);
       break;
     case "speak":
       speak(request);

@@ -16,7 +16,7 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import { VoiceController } from "./VoiceController.ts";
-import { resolveVoiceEngineConfig, spawnableFile } from "./voiceModels.ts";
+import { resolveLiveVoiceConfig, resolveVoiceEngineConfig, spawnableFile } from "./voiceModels.ts";
 import { VoiceSetup } from "./voiceSetup.ts";
 
 const { logInfo, logWarning } = DesktopObservability.makeComponentLogger("desktop-voice");
@@ -107,6 +107,7 @@ const make = Effect.gen(function* () {
       orbPage,
       engineConfig: models.config,
       missingModels: [],
+      liveConfig: resolveLiveVoiceConfig(voiceDirectory, environment.platform),
       mainWindow: () => Option.getOrUndefined(runSync(electronWindow.main)),
       createWindow: (options) =>
         runSync(Effect.orDie(electronWindow.create(options, { auxiliary: true }))),

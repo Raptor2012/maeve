@@ -53,3 +53,19 @@ Upstream's own workflows are disabled in the fork's Actions settings. They only 
 
 Windows and Linux builds are unsigned. macOS builds are not signed by Apple. Users open the app
 the first time from System Settings, Privacy & Security, Open Anyway.
+
+## Live voice
+
+The orb's **Live** pill starts a hands-free conversation with LFM3-Audio-2B through llama-server's
+`/v1/realtime` endpoint. Each turn is also transcribed by Parakeet and classified by the cleanup
+model: chat is answered by LFM3-Audio, while requests for project work go to the thread's agent,
+whose finished replies come back as short spoken updates. "Set up voice" does not download it yet.
+The pill appears only when these files exist, at the default paths under `~/.t3/voice/models` or
+as `liveModel`, `liveProjector` and `liveServer` in `~/.t3/voice/models.json`:
+
+- `lfm3-audio-2b/LFM3-Audio-2B-Q8_0.gguf` and `lfm3-audio-2b/mmproj-LFM3-Audio-2B-Q8_0.gguf` from
+  [LiquidAI/LFM3-Audio-2B-GGUF](https://huggingface.co/LiquidAI/LFM3-Audio-2B-GGUF).
+- `llama-live/llama-server(.exe)` from a llama.cpp release with LFM3-Audio realtime support
+  (tested with b12843). The cleanup model keeps its own, older llama-server.
+
+LFM3-Audio holds about 2.4 GB of VRAM while Live is on and is unloaded when it is turned off.

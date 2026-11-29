@@ -13,6 +13,10 @@ export interface LlamaServerOptions {
   readonly threads?: number | undefined;
   readonly contextSize?: number | undefined;
   readonly startupTimeoutMs?: number | undefined;
+  /** Arguments for every attempt, such as a multimodal projector. */
+  readonly extraArgs?: readonly string[] | undefined;
+  /** Whether to fall back to the CPU when the GPU cannot load the model. */
+  readonly cpuFallback?: boolean | undefined;
 }
 
 export interface LlamaServer {
@@ -69,6 +73,7 @@ async function startOnce(
     "--ctx-size",
     String(options.contextSize ?? 4096),
     "--jinja",
+    ...(options.extraArgs ?? []),
     ...extraArgs,
   ];
   const child = NodeChildProcess.spawn(options.binary, args, {
@@ -101,7 +106,7 @@ export async function startLlamaServer(options: LlamaServerOptions): Promise<Lla
   const rungs: Array<{ mode: LlamaServer["mode"]; args: readonly string[] }> = [
     ...(draft.length > 0 ? [{ mode: "gpu+mtp" as const, args: [...gpu, ...draft] }] : []),
     { mode: "gpu", args: gpu },
-    { mode: "cpu", args: [] },
+    ...(options.cpuFallback === false ? [] : [{ mode: "cpu" as const, args: [] }]),
   ];
   let lastError: unknown;
   for (const rung of rungs) {
@@ -113,4 +118,26 @@ export async function startLlamaServer(options: LlamaServerOptions): Promise<Lla
     }
   }
   throw lastError;
+}
+
+// llama.cpp splits layers across every GPU it sees; on a laptop that includes the integrated one.
+export function discreteDevice(listing: string): string | undefined {
+  const devices = [...listing.matchAll(/^\s*(\w+\d+):\s*(.+?)\s*\((\d+) MiB/gm)].map((match) => ({
+    id: match[1]!,
+    name: match[2]!,
+    mib: Number(match[3]),
+  }));
+  const discrete = devices.filter((device) => !/Intel|Microsoft Basic|llvmpipe/i.test(device.name));
+  return discrete.toSorted((a, b) => b.mib - a.mib)[0]?.id;
+}
+
+export function listDevices(binary: string): Promise<string> {
+  return new Promise((resolve) => {
+    NodeChildProcess.execFile(
+      binary,
+      ["--list-devices"],
+      { windowsHide: true, timeout: 15_000 },
+      (_error, stdout, stderr) => resolve(`${stdout}\n${stderr}`),
+    );
+  });
 }
