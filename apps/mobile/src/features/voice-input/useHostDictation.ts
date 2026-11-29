@@ -1,5 +1,4 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { AudioModule, requestRecordingPermissionsAsync } from "expo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Base64 from "effect/encoding/Base64";
 import { AsyncResult } from "effect/reactivity";
@@ -7,17 +6,12 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { AppState } from "react-native";
 import { makeMutable, type SharedValue } from "react-native-reanimated";
 
-import {
-  acquireAudioSession,
-  activateAudioSession,
-  releaseAudioSession,
-} from "../../lib/audioSession";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { voiceSpeechEnvironment } from "../../state/voiceSpeech";
 import { HostDictation } from "./hostDictation";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
+import { openVoiceMicrophone } from "./voiceMicrophone";
 
-const SAMPLE_RATE = 16000;
 const KEEP_AWAKE_TAG = "voice-input:host";
 
 function levelOf(pcm: Uint8Array): number {
@@ -30,38 +24,6 @@ function levelOf(pcm: Uint8Array): number {
     energy += sample * sample;
   }
   return Math.min(1, Math.sqrt(energy / count) * 4);
-}
-
-async function openMicrophone(onPcm: (pcm: Uint8Array) => void): Promise<() => void> {
-  const permission = await requestRecordingPermissionsAsync();
-  if (!permission.granted) throw new Error("Microphone access is required.");
-  const session = acquireAudioSession("recording");
-  await activateAudioSession(session);
-  const stream = new AudioModule.AudioStream({
-    sampleRate: SAMPLE_RATE,
-    channels: 1,
-    encoding: "int16",
-  });
-  const subscription = stream.addListener("audioStreamBuffer", (buffer) =>
-    onPcm(new Uint8Array(buffer.data)),
-  );
-  void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
-  const close = () => {
-    subscription.remove();
-    stream.stop();
-    stream.release();
-    void releaseAudioSession(session).catch(() => undefined);
-    void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
-  };
-  try {
-    await stream.start();
-    // The host's model takes 16 kHz; a device that cannot deliver it uses local transcription.
-    if (stream.sampleRate !== SAMPLE_RATE) throw new Error("Unsupported microphone rate.");
-  } catch (error) {
-    close();
-    throw error;
-  }
-  return close;
 }
 
 export type HostDictationPhase = "idle" | "live" | "finishing";
@@ -132,12 +94,19 @@ export function useHostDictation(input: {
         return AsyncResult.isSuccess(result) ? result.value.text : null;
       },
       cancel: () => void cancelOnHost({ environmentId, input: { sessionId } }),
-      openMicrophone: (onPcm) =>
-        openMicrophone((pcm) => {
+      openMicrophone: async (onPcm) => {
+        const close = await openVoiceMicrophone((pcm) => {
           const level = levelOf(pcm);
           audioLevels.set((levels) => [...levels.slice(1), level]);
           onPcm(pcm);
-        }),
+        });
+        const awake = activateKeepAwakeAsync(KEEP_AWAKE_TAG);
+        void awake.catch(() => {});
+        return () => {
+          close();
+          void awake.then(() => deactivateKeepAwake(KEEP_AWAKE_TAG)).catch(() => {});
+        };
+      },
       readDraft: () => latest.current.readDraft(),
       writeDraft: (text) => latest.current.writeDraft(text),
     });

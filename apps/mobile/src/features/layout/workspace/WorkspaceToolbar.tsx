@@ -24,6 +24,7 @@ import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
 import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
+import { useMaeveVoiceAction } from "../../voice-input/useMaeveVoiceAction";
 
 const SEARCH_LABELS = {
   threads: msg("Search threads"),
@@ -46,6 +47,7 @@ export function WorkspaceToolbar(props: {
   const duoSearch = NATIVE_LIQUID_GLASS_SUPPORTED && isDuoDevice(deviceType);
   const bottomSearch = duoSearch && sidebarTabs !== "picker";
   const compose = useWorkspaceCompose();
+  const maeve = useMaeveVoiceAction();
   // The folded Duo has no tab dock, so compose sits in the list's bar.
   const nativeToolbarCompose =
     deviceType === "duo-folded" && compose !== null && activeNewTask === null;
@@ -243,6 +245,7 @@ export function WorkspaceToolbar(props: {
       ) : (
         <Toolbar placement="right">
           {searchButton}
+          {selectedTab === "threads" && maeve ? <Toolbar.Button {...maeve} /> : null}
           {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {selectedTab === "threads" && searchHistory.menu
             ? createNativeHeaderMenu(searchHistory.menu)

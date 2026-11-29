@@ -58,8 +58,12 @@ the first time from System Settings, Privacy & Security, Open Anyway.
 
 The orb's **Live** pill starts a hands-free conversation with LFM3-Audio-2B through llama-server's
 `/v1/realtime` endpoint. Each turn is also transcribed by Parakeet and classified by the cleanup
-model: chat is answered by LFM3-Audio, while requests for project work go to the thread's agent,
-whose finished replies come back as short spoken updates. "Set up voice" does not download it yet.
+model: chat is answered by LFM3-Audio, while anything about T3 Code or the project goes to the
+pinned **Maeve** thread (a `maeve-brain-*` id, Claude Opus 5.5, full access). That thread runs T3
+Code through its MCP tools, hands grunt work to GPT 6.2 Sol and Gemini 4 with `delegate_task`, and
+its finished replies come back as short spoken updates. While Live is on, threads that finish or
+start waiting for approval or an answer are announced. The mobile app's Maeve screen talks to the
+same thread. "Set up voice" does not download LFM3-Audio yet.
 The pill appears only when these files exist, at the default paths under `~/.t3/voice/models` or
 as `liveModel`, `liveProjector` and `liveServer` in `~/.t3/voice/models.json`:
 
@@ -69,3 +73,11 @@ as `liveModel`, `liveProjector` and `liveServer` in `~/.t3/voice/models.json`:
   (tested with b12843). The cleanup model keeps its own, older llama-server.
 
 LFM3-Audio holds about 2.4 GB of VRAM while Live is on and is unloaded when it is turned off.
+
+## Android build
+
+`.github/workflows/fork-android-apk.yml` builds a standalone Maeve APK (`dev.raptor2012.maeve`,
+no OTA updates) for every `v*-voice.*` tag and attaches it to that tag's release once the desktop
+workflow has created it. It is signed with React Native's template debug keystore, so each build
+installs over the last but none can go to the Play Store. There is no iOS build: it needs an Apple
+developer account and EAS or a Mac.

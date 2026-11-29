@@ -3,7 +3,7 @@
 // Each turn is also transcribed and routed: chat is answered by the voice model, requests for
 // project work go to the coding agent, and the agent's replies come back as short spoken updates.
 
-import { SAMPLE_RATE, TurnTaker } from "./turnTaking.ts";
+import { SAMPLE_RATE, TurnTaker } from "@t3tools/client-runtime/voice-input/turnTaking";
 
 export type LiveState = "starting" | "listening" | "hearing" | "thinking" | "speaking";
 
@@ -29,7 +29,7 @@ export interface LiveSessionOptions {
 // LFM3-Audio was trained on the last line. Without it, or with rules about tagged messages, the
 // 2B model tends to repeat the user's words or the tags.
 const LIVE_INSTRUCTIONS = `You are Maeve, the voice of T3 Code, talking with a software developer. Speak naturally and warmly, like a quick-witted colleague. Keep every reply short: one to three spoken sentences, with no lists, markdown or code.
-A separate coding agent does all work on the developer's project. You cannot see or change code yourself, so never claim to have done project work or invent its results.
+A separate coding agent runs T3 Code and does all work on the developer's project. You cannot see or change code yourself, so never claim to have done project work or invent its results.
 
 Respond with interleaved text and audio.`;
 
@@ -90,7 +90,7 @@ export class LiveSession {
   private active: Reply | undefined;
   private routing: Float32Array | undefined;
   private playUntil = 0;
-  private relays: string[] = [];
+  private relays: Array<{ kind: "reply" | "notice"; text: string }> = [];
   private agentSaid: { text: string; at: number } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -150,12 +150,20 @@ export class LiveSession {
     this.updateState();
   }
 
-  /** Speaks a summary of the agent's reply once the user is not talking. */
+  /** Speaks the agent's reply once the user is not talking. */
   relay(text: string): void {
     const prose = text.trim().slice(0, MAX_RELAY_CHARS);
     if (!prose) return;
-    this.relays.push(prose);
+    this.relays.push({ kind: "reply", text: prose });
     this.agentSaid = { text: prose, at: Date.now() };
+    this.drainRelays();
+  }
+
+  /** Speaks a short status update, such as a thread finishing, once the user is not talking. */
+  announce(text: string): void {
+    const notice = text.trim();
+    if (!notice || this.relays.some((relay) => relay.text === notice)) return;
+    this.relays.push({ kind: "notice", text: notice });
     this.drainRelays();
   }
 
@@ -370,11 +378,14 @@ export class LiveSession {
       this.timer = setTimeout(() => this.drainRelays(), Math.max(300, wait));
       return;
     }
-    const text = this.relays.join("\n\n");
+    const replies = this.relays.filter((relay) => relay.kind === "reply").map((r) => r.text);
+    const notices = this.relays.filter((relay) => relay.kind === "notice").map((r) => r.text);
     this.relays = [];
-    this.note(
-      `The coding agent just replied:\n"${text}"\n\nTell me the gist in one to three short spoken sentences.`,
-    );
+    const parts = [
+      replies.length > 0 ? `The coding agent just replied:\n"${replies.join("\n\n")}"` : "",
+      notices.length > 0 ? `News from T3 Code: ${notices.join(" ")}` : "",
+    ].filter(Boolean);
+    this.note(`${parts.join("\n\n")}\n\nTell me that in one to three short spoken sentences.`);
   }
 
   private stopTimer() {

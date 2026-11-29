@@ -167,6 +167,7 @@ export const CHOOSE_CUSTOM_FRONTEND_CHANNEL = "desktop:choose-custom-frontend";
 export const VOICE_THREADS_CHANNEL = "desktop:voice-threads";
 export const VOICE_REPLY_CHANNEL = "desktop:voice-reply";
 export const VOICE_ACTIVITY_CHANNEL = "desktop:voice-activity";
+export const VOICE_NOTICE_CHANNEL = "desktop:voice-notice";
 export const VOICE_DELIVERY_CHANNEL = "desktop:voice-delivery";
 export const VOICE_DELIVERY_DONE_CHANNEL = "desktop:voice-delivery-done";
 export const VOICE_DOCK_CHANNEL = "desktop:voice-dock";
