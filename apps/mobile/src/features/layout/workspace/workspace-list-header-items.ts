@@ -42,10 +42,27 @@ export function createWorkspaceListHeaderItems(input: {
     readonly items: ReadonlyArray<AppBarMenuItem>;
   };
   readonly onOpenSettings?: () => void;
+  readonly maeve?: {
+    readonly accessibilityLabel: string;
+    readonly icon: string;
+    readonly onPress: () => void;
+  } | null;
   readonly resolve?: MessageResolver;
 }): NativeStackHeaderItem[] {
   const resolve = input.resolve ?? m;
   return [
+    ...(input.maeve
+      ? [
+          withNativeGlassHeaderItem({
+            type: "button",
+            axisBehavior: "horizontalOnly",
+            label: input.maeve.accessibilityLabel,
+            accessibilityLabel: input.maeve.accessibilityLabel,
+            icon: sfSymbolIcon(input.maeve.icon),
+            onPress: input.maeve.onPress,
+          }),
+        ]
+      : []),
     withNativeGlassHeaderItem({
       type: "menu",
       axisBehavior: "horizontalOnly",

@@ -9,11 +9,13 @@ import type {
   DesktopVoiceCommand,
   DesktopVoiceDelivery,
   DesktopVoiceDock,
+  DesktopVoiceNotice,
   DesktopVoiceState,
   DesktopVoiceReply,
   DesktopVoiceThread,
 } from "@t3tools/contracts";
 import { cleanProse, ReplyReader } from "@t3tools/client-runtime/voice-input";
+import { isMaeveBrainThread, steerReply } from "@t3tools/client-runtime/voice-input/steer";
 import * as Electron from "electron";
 
 import * as IpcChannels from "../ipc/channels.ts";
@@ -87,8 +89,9 @@ interface LiveRun {
   state: LiveState | "loading";
   session?: LiveSession;
   server?: LlamaServer;
-  /** The agent's latest finished reply, spoken once the agent stops working. */
-  reply?: { messageId: string; text: string } | undefined;
+  /** The Maeve brain's latest reply, spoken once its turn ends. */
+  reply?: { environmentId: string; messageId: string; text: string } | undefined;
+  brainActivity: DesktopVoiceActivity;
   relayed: Set<string>;
   turn: number;
 }
@@ -590,15 +593,19 @@ export class VoiceController {
   }
 
   private onReply(reply: DesktopVoiceReply) {
-    const target = this.target;
-    if (!target || threadKey(target) !== threadKey(reply)) return;
     if (this.live) {
-      if (reply.final) {
-        this.live.reply = { messageId: reply.messageId, text: reply.text };
+      if (reply.final && isMaeveBrainThread(reply.threadId)) {
+        this.live.reply = {
+          environmentId: reply.environmentId,
+          messageId: reply.messageId,
+          text: reply.text,
+        };
         this.relayWhenIdle();
       }
       return;
     }
+    const target = this.target;
+    if (!target || threadKey(target) !== threadKey(reply)) return;
     if (!this.voiceOn() || this.prefs.maeveMuted || !this.engine) return;
     const chunk = this.reader.next(reply.messageId, reply.text, reply.final);
     if (!chunk) return;
@@ -670,7 +677,7 @@ export class VoiceController {
     const engine = this.engine;
     if (!config || !engine || this.live) return;
     this.stopSpeech(true);
-    const live: LiveRun = { state: "loading", relayed: new Set(), turn: 0 };
+    const live: LiveRun = { state: "loading", relayed: new Set(), turn: 0, brainActivity: "" };
     this.live = live;
     const started = Date.now();
     try {
@@ -690,10 +697,10 @@ export class VoiceController {
         flush: () => this.window?.webContents.send("voice-orb:flush"),
         hear: (samples, agentSaid) => engine.hear(samples, 16000, agentSaid),
         sendToAgent: (text) => {
-          const target = this.target;
-          if (!target) return Promise.reject(new Error("No T3 Code thread is open."));
+          const target = this.target ?? this.threads[0];
+          if (!target) return Promise.reject(new Error("T3 Code has no project open yet."));
           live.reply = undefined;
-          return this.deliver(target, text, "send");
+          return this.deliver(target, text, "steer");
         },
         onState: (state) => {
           live.state = state;
@@ -740,15 +747,22 @@ export class VoiceController {
     this.setState(this.idleState());
   }
 
-  // Waits for the agent to finish its turn, then speaks a summary of its last reply.
+  // Waits for the brain to finish its turn, then speaks its last reply and shows any thread it named.
   private relayWhenIdle() {
     const live = this.live;
     const reply = live?.reply;
-    if (!live?.session || !reply || this.agentActivity === "thinking") return;
+    if (!live?.session || !reply || live.brainActivity === "thinking") return;
     if (live.relayed.has(reply.messageId)) return;
     live.relayed.add(reply.messageId);
     live.reply = undefined;
-    live.session.relay(cleanProse(reply.text));
+    const { speech, show } = steerReply(reply.text);
+    live.session.relay(cleanProse(speech));
+    if (show) {
+      const thread = { environmentId: reply.environmentId, threadId: show, title: "" };
+      this.deliver(thread, "", "show").catch((error: Error) =>
+        this.options.log("voice live show failed", { error: error.message }),
+      );
+    }
   }
 
   private showBubble(who: Bubble["who"], text: string, run: string, ms: number) {
@@ -947,6 +961,7 @@ export class VoiceController {
       dictating: this.recording,
       readAloud: this.voiceOn(),
       orb: this.visible,
+      live: Boolean(this.live?.session),
     };
     const key = JSON.stringify(state);
     if (key === this.pushedState) return;
@@ -1273,24 +1288,21 @@ export class VoiceController {
     Electron.ipcMain.on(
       IpcChannels.VOICE_ACTIVITY_CHANNEL,
       (event, thread: DesktopVoiceThread, activity: DesktopVoiceActivity) => {
-        if (!fromMain(event) || !this.target || threadKey(thread) !== threadKey(this.target))
-          return;
-        const before = this.agentActivity;
-        this.agentActivity = activity;
-        if (this.live) {
-          if (activity !== before && (activity === "approval" || activity === "input")) {
-            this.live.session?.relay(
-              activity === "approval"
-                ? "I need your approval in T3 Code before I can go on."
-                : "I have a question for you in T3 Code.",
-            );
-          }
+        if (!fromMain(event)) return;
+        if (this.live && isMaeveBrainThread(thread.threadId)) {
+          this.live.brainActivity = activity;
           this.relayWhenIdle();
-          return;
         }
+        if (!this.target || threadKey(thread) !== threadKey(this.target)) return;
+        this.agentActivity = activity;
+        if (this.live) return;
         if (activity === "thinking" && this.state !== "speaking") this.setState("waiting");
       },
     );
+    Electron.ipcMain.on(IpcChannels.VOICE_NOTICE_CHANNEL, (event, notice: DesktopVoiceNotice) => {
+      if (fromMain(event) && typeof notice?.text === "string")
+        this.live?.session?.announce(notice.text);
+    });
     Electron.ipcMain.on(
       IpcChannels.VOICE_DELIVERY_DONE_CHANNEL,
       (event, id: number, error?: string) => {

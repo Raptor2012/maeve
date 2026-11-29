@@ -1130,6 +1130,8 @@ export interface DesktopVoiceState {
   readonly readAloud: boolean;
   /** The orb is showing, so the message box keeps its space clear. */
   readonly orb: boolean;
+  /** A live conversation is running, so the Maeve brain thread and status changes are followed. */
+  readonly live: boolean;
 }
 
 export interface DesktopVoiceDelivery {
@@ -1137,8 +1139,12 @@ export interface DesktopVoiceDelivery {
   readonly environmentId: string;
   readonly threadId: string;
   readonly text: string;
-  /** `live` is words shown while the dictation key is held; the final text replaces them. */
-  readonly mode: "composer" | "send" | "live";
+  /**
+   * `live` is words shown while the dictation key is held; the final text replaces them.
+   * `steer` sends spoken words to the Maeve brain thread in this environment, creating it if
+   * needed; `show` opens the thread on screen.
+   */
+  readonly mode: "composer" | "send" | "live" | "steer" | "show";
   /** An earlier unsent dictation in the composer that this one replaces. */
   readonly replaces?: string | undefined;
 }
@@ -1153,6 +1159,13 @@ export interface DesktopVoiceReply {
 }
 
 export type DesktopVoiceActivity = "" | "thinking" | "approval" | "input";
+
+/** A thread finished, or needs approval or an answer: spoken during a live conversation. */
+export interface DesktopVoiceNotice {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly text: string;
+}
 
 /** Voice before its local models are installed: offered, downloading, unpacking, or failed. */
 export interface DesktopVoiceSetupStatus {
@@ -1179,6 +1192,7 @@ export interface DesktopVoiceBridge {
   /** Calls back with the current state at once if known, then on each change. */
   readonly onState: (listener: (state: DesktopVoiceState) => void) => () => void;
   readonly command: (command: DesktopVoiceCommand) => void;
+  readonly reportNotice: (notice: DesktopVoiceNotice) => void;
   /** A user message reached this thread, however it was sent. */
   readonly reportUserMessage: (
     thread: Pick<DesktopVoiceThread, "environmentId" | "threadId">,

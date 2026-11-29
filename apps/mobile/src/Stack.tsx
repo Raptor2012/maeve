@@ -22,6 +22,7 @@ import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-na
 import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-header-options";
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
+import { MaeveVoiceScreen } from "./features/voice-input/MaeveVoiceScreen";
 import {
   recordHomeFocus,
   recordHomeTransitionEnd,
@@ -729,6 +730,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadTerminalRouteScreen,
       linking: `${THREAD_LINKING_PREFIX}/terminal`,
       options: pageRoute({ header: "solid" }),
+    }),
+    MaeveVoice: createNativeStackScreen({
+      screen: MaeveVoiceScreen,
+      options: modalRoute({ header: "solid" }),
     }),
     ThreadInspectorFullscreen: createNativeStackScreen({
       screen: FullscreenThreadRouteScreen,
