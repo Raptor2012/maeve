@@ -13,7 +13,7 @@ import type {
   DesktopVoiceReply,
   DesktopVoiceThread,
 } from "@t3tools/contracts";
-import { ReplyReader } from "@t3tools/client-runtime/voice-input";
+import { cleanProse, ReplyReader } from "@t3tools/client-runtime/voice-input";
 import * as Electron from "electron";
 
 import * as IpcChannels from "../ipc/channels.ts";
@@ -24,6 +24,9 @@ import {
 } from "@t3tools/shared/voiceEngineProcess";
 import type { VoiceEngineConfig } from "@t3tools/shared/voiceEngineProtocol";
 import { startVoiceHotkeys, type VoiceHotkeyEvent } from "./VoiceHotkeys.ts";
+import type { LlamaServer } from "./engine/llamaServer.ts";
+import { LiveSession, type LiveState } from "./live/LiveSession.ts";
+import { type LiveVoiceConfig, startLiveServer } from "./live/liveServer.ts";
 import { followedVoiceOn } from "./voiceFollow.ts";
 
 // The page keeps a constant 340x480 surface; everything outside its visible parts passes clicks.
@@ -79,6 +82,17 @@ interface Bubble {
   new: number;
 }
 
+/** A live conversation: Maeve listens all the time and answers in LFM3-Audio's voice. */
+interface LiveRun {
+  state: LiveState | "loading";
+  session?: LiveSession;
+  server?: LlamaServer;
+  /** The agent's latest finished reply, spoken once the agent stops working. */
+  reply?: { messageId: string; text: string } | undefined;
+  relayed: Set<string>;
+  turn: number;
+}
+
 interface HitRect {
   left: number;
   top: number;
@@ -95,6 +109,8 @@ export interface VoiceControllerOptions {
   readonly engineConfig: VoiceEngineConfig | undefined;
   /** What is missing when `engineConfig` is undefined. */
   readonly missingModels: readonly string[];
+  /** Live conversation with LFM3-Audio, when its models are installed. */
+  readonly liveConfig?: LiveVoiceConfig | undefined;
   readonly mainWindow: () => Electron.BrowserWindow | undefined;
   readonly createWindow: (
     options: Electron.BrowserWindowConstructorOptions,
@@ -179,6 +195,7 @@ export class VoiceController {
   private dictationSource: DictationSource = "hotkey";
   private pushedState = "";
   private liveWords: Promise<unknown> | undefined;
+  private live: LiveRun | undefined;
 
   private readonly options: VoiceControllerOptions;
 
@@ -207,6 +224,7 @@ export class VoiceController {
   }
 
   dispose(): void {
+    this.stopLive();
     if (this.tickTimer) clearInterval(this.tickTimer);
     this.stopHotkeys?.();
     this.engine?.close();
@@ -229,6 +247,7 @@ export class VoiceController {
       (code) => {
         this.options.log("voice engine exited", { code });
         this.engine = undefined;
+        this.stopLive();
         this.setState("error");
         this.detail = "The voice engine stopped. Restart T3 Code to start it again.";
         this.showBubble("maeve", this.detail, "engine-error", 15_000);
@@ -269,7 +288,8 @@ export class VoiceController {
 
   private onHotkey(event: VoiceHotkeyEvent): void {
     if (event === "toggle") {
-      if (this.speaking || this.playback?.final === false) this.stopSpeech(true);
+      if (this.live?.state === "speaking") this.live.session?.interrupt();
+      else if (this.speaking || this.playback?.final === false) this.stopSpeech(true);
       else this.pinUntil = Date.now() + 4000;
       return;
     }
@@ -281,6 +301,8 @@ export class VoiceController {
     if (this.recording || !this.engine || this.prefs.micMuted || this.review?.sending) return;
     this.dictationSource = source;
     this.stopSpeech(true);
+    this.live?.session?.interrupt();
+    this.live?.session?.pause();
     // Dictations add up. A draft under review stays the base, in the composer and in the new card.
     this.carriedDraft = this.review?.text ?? "";
     if (!this.carriedDraft) this.composerDraft = undefined;
@@ -570,6 +592,13 @@ export class VoiceController {
   private onReply(reply: DesktopVoiceReply) {
     const target = this.target;
     if (!target || threadKey(target) !== threadKey(reply)) return;
+    if (this.live) {
+      if (reply.final) {
+        this.live.reply = { messageId: reply.messageId, text: reply.text };
+        this.relayWhenIdle();
+      }
+      return;
+    }
     if (!this.voiceOn() || this.prefs.maeveMuted || !this.engine) return;
     const chunk = this.reader.next(reply.messageId, reply.text, reply.final);
     if (!chunk) return;
@@ -629,6 +658,97 @@ export class VoiceController {
     this.playback = null;
     if (interrupt) this.visualEvents.interrupt++;
     this.setState(this.idleState());
+  }
+
+  private toggleLive() {
+    if (this.live) this.stopLive();
+    else void this.startLive();
+  }
+
+  private async startLive() {
+    const config = this.options.liveConfig;
+    const engine = this.engine;
+    if (!config || !engine || this.live) return;
+    this.stopSpeech(true);
+    const live: LiveRun = { state: "loading", relayed: new Set(), turn: 0 };
+    this.live = live;
+    const started = Date.now();
+    try {
+      live.server = await startLiveServer(config);
+      if (this.live !== live) {
+        live.server.stop();
+        return;
+      }
+      const run = this.nextRun++;
+      const session = new LiveSession({
+        url: live.server.url,
+        play: (pcm) => {
+          if (!this.prefs.maeveMuted) {
+            this.window?.webContents.send("voice-orb:audio", { id: run, pcm });
+          }
+        },
+        flush: () => this.window?.webContents.send("voice-orb:flush"),
+        hear: (samples, agentSaid) => engine.hear(samples, 16000, agentSaid),
+        sendToAgent: (text) => {
+          const target = this.target;
+          if (!target) return Promise.reject(new Error("No T3 Code thread is open."));
+          live.reply = undefined;
+          return this.deliver(target, text, "send");
+        },
+        onState: (state) => {
+          live.state = state;
+          if (state === "hearing") live.turn++;
+        },
+        onWords: (who, text) =>
+          this.showBubble(
+            who,
+            text,
+            `live-${who}-${live.turn}`,
+            Math.max(2500, (text.split(/\s+/).length / 2.8) * 1000),
+          ),
+        onClosed: (reason) => {
+          if (this.live !== live) return;
+          this.stopLive();
+          this.showBubble("maeve", reason, "live-error", 8000);
+        },
+        log: (message, detail) => this.options.log(message, detail),
+      });
+      live.session = session;
+      await session.ready;
+      if (this.live !== live) return;
+      this.options.log("voice live started", { loadMs: Date.now() - started });
+      this.window?.webContents.send("voice-orb:live-start");
+    } catch (error) {
+      this.options.log("voice live failed", { error: (error as Error).message });
+      if (this.live === live) this.stopLive();
+      this.showBubble(
+        "maeve",
+        "Live voice could not start. The desktop log has the details.",
+        "live-error",
+        8000,
+      );
+    }
+  }
+
+  private stopLive() {
+    const live = this.live;
+    if (!live) return;
+    this.live = undefined;
+    this.window?.webContents.send("voice-orb:live-stop");
+    live.session?.close();
+    live.server?.stop();
+    this.setState(this.idleState());
+  }
+
+  // Waits for the agent to finish its turn, then speaks a summary of its last reply.
+  private relayWhenIdle() {
+    const live = this.live;
+    const reply = live?.reply;
+    if (!live?.session || !reply || this.agentActivity === "thinking") return;
+    if (live.relayed.has(reply.messageId)) return;
+    live.relayed.add(reply.messageId);
+    live.reply = undefined;
+    live.session.relay(cleanProse(reply.text));
   }
 
   private showBubble(who: Bubble["who"], text: string, run: string, ms: number) {
@@ -857,6 +977,7 @@ export class VoiceController {
   }
 
   private wantsVisible(now: number): boolean {
+    if (this.live) return true;
     if (this.voiceOn() && this.agentActivity !== "") return true;
     if (
       this.review ||
@@ -1023,15 +1144,18 @@ export class VoiceController {
       ? `${this.detail ? `${this.detail} · ` : ""}${this.activeThread ? "Following open T3 thread" : "Open a thread in T3 to speak to it"}`
       : `Pinned thread · ${hint}`;
     const dictating = this.dictState !== "";
+    const live = this.live?.state;
+    const liveShown = live === "listening" ? "live" : live;
     return {
       agent: this.agentActivity ? { activity: this.agentActivity } : {},
       visualEvents: { ...this.visualEvents },
       highContrast: Boolean(this.prefs.highContrast),
       reducedMotion: Boolean(this.prefs.reducedMotion),
       playback: this.playback ? { ...this.playback } : null,
-      state: dictating ? this.dictState : this.state,
+      state: dictating ? this.dictState : (liveShown ?? this.state),
+      live: this.options.liveConfig ? (live ? "on" : "off") : "unavailable",
       text: this.dictState === "failed" ? this.dictError : "",
-      speaking: Boolean(this.speaking) && !this.prefs.maeveMuted,
+      speaking: (Boolean(this.speaking) || live === "speaking") && !this.prefs.maeveMuted,
       voiceOn: this.voiceOn(),
       mode: "openwhispr",
       thread: this.target ? threadKey(this.target) : "",
@@ -1107,6 +1231,15 @@ export class VoiceController {
         if (fromOrb(event)) this.preview.push(samples, voiced);
       },
     );
+    Electron.ipcMain.on("voice-orb:live-audio", (event, samples: Float32Array) => {
+      if (!fromOrb(event) || this.recording || this.prefs.micMuted) return;
+      this.live?.session?.push(samples);
+    });
+    Electron.ipcMain.on("voice-orb:live-failed", (event, message: string) => {
+      if (!fromOrb(event) || !this.live) return;
+      this.stopLive();
+      this.showBubble("maeve", `Microphone: ${String(message)}`, "live-error", 8000);
+    });
     Electron.ipcMain.on("voice-orb:playback-failed", (event, message: string) => {
       if (fromOrb(event)) this.options.log("voice playback failed", { error: String(message) });
     });
@@ -1142,7 +1275,19 @@ export class VoiceController {
       (event, thread: DesktopVoiceThread, activity: DesktopVoiceActivity) => {
         if (!fromMain(event) || !this.target || threadKey(thread) !== threadKey(this.target))
           return;
+        const before = this.agentActivity;
         this.agentActivity = activity;
+        if (this.live) {
+          if (activity !== before && (activity === "approval" || activity === "input")) {
+            this.live.session?.relay(
+              activity === "approval"
+                ? "I need your approval in T3 Code before I can go on."
+                : "I have a question for you in T3 Code.",
+            );
+          }
+          this.relayWhenIdle();
+          return;
+        }
         if (activity === "thinking" && this.state !== "speaking") this.setState("waiting");
       },
     );
@@ -1208,10 +1353,14 @@ export class VoiceController {
         return undefined;
       case "toggle_mic_mute":
         this.setPrefs({ micMuted: !this.prefs.micMuted });
+        if (this.prefs.micMuted) this.live?.session?.pause();
         return undefined;
       case "toggle_maeve_mute":
         this.setPrefs({ maeveMuted: !this.prefs.maeveMuted });
-        if (this.prefs.maeveMuted) this.stopSpeech(false);
+        if (this.prefs.maeveMuted) {
+          this.stopSpeech(false);
+          this.live?.session?.interrupt();
+        }
         return undefined;
       case "toggle_dock":
         this.setPrefs({ dock: !this.prefs.dock });
@@ -1244,6 +1393,10 @@ export class VoiceController {
         return undefined;
       case "stop":
         this.stopSpeech(true);
+        this.live?.session?.interrupt();
+        return undefined;
+      case "toggle_live":
+        this.toggleLive();
         return undefined;
       case "test_voice":
         this.speak(
