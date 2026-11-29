@@ -26,45 +26,71 @@ export function replySpeechLevel(): number | null {
 }
 
 /** Plays one base64 WAV to its end, or until `stopReplyAudio`. */
-export async function playReplyAudio(wavBase64: string): Promise<void> {
-  const session = acquireAudioSession("playback", () => stopCurrent?.());
+export async function playReplyAudio(wavBase64: string, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   const file = new File(Paths.cache, `voice-reply-${nextFile++}.wav`);
-  file.create({ overwrite: true });
-  file.write(wavBase64, { encoding: "base64" });
-  const player = createAudioPlayer({ uri: file.uri }, { updateInterval: 250 });
+  let player: ReturnType<typeof createAudioPlayer> | undefined;
+  let finishPlayback: (() => void) | undefined;
+  const session = acquireAudioSession("playback", () => finishPlayback?.());
   try {
+    file.create({ overwrite: true });
+    await file.write(wavBase64, { encoding: "base64" });
+    signal?.throwIfAborted();
     if (!(await activateAudioSession(session))) return;
+    signal?.throwIfAborted();
+    const activePlayer = createAudioPlayer({ uri: file.uri }, { updateInterval: 250 });
+    player = activePlayer;
     const seconds = (wavBase64.length * 0.75) / WAV_BYTES_PER_SECOND;
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       // A player that never reports its end must not hold the rest of the reply back.
-      const watchdog = setTimeout(resolve, seconds * 1000 + PLAYBACK_GRACE_MS);
       const finish = () => {
         clearTimeout(watchdog);
         subscription.remove();
-        stopCurrent = undefined;
-        speaking = undefined;
+        signal?.removeEventListener("abort", finish);
+        if (stopCurrent === finish) {
+          stopCurrent = undefined;
+          speaking = undefined;
+        }
         resolve();
       };
-      const subscription = player.addListener("playbackStatusUpdate", (status) => {
+      const watchdog = setTimeout(finish, seconds * 1000 + PLAYBACK_GRACE_MS);
+      const subscription = activePlayer.addListener("playbackStatusUpdate", (status) => {
         if (status.didJustFinish) finish();
       });
+      finishPlayback = finish;
       stopCurrent = finish;
-      player.play();
-      speaking = {
-        startedAt: performance.now(),
-        levels: speechEnvelope(wavBase64, WAV_SAMPLE_RATE),
-      };
+      signal?.addEventListener("abort", finish, { once: true });
+      try {
+        speaking = {
+          startedAt: performance.now(),
+          levels: speechEnvelope(wavBase64, WAV_SAMPLE_RATE),
+        };
+        activePlayer.play();
+      } catch (error) {
+        reject(error);
+        finish();
+      }
     });
   } finally {
-    disposeAudioPlayer(player);
+    finishPlayback = undefined;
+    if (player) disposeAudioPlayer(player);
     await releaseAudioSession(session).catch(() => undefined);
-    if (file.exists) file.delete();
+    try {
+      if (file.exists) file.delete();
+    } catch {}
   }
 }
 
-export function speakWithPhoneVoice(text: string): Promise<void> {
+export function speakWithPhoneVoice(text: string, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
-    Speech.speak(text, { onDone: resolve, onStopped: resolve, onError: () => resolve() });
+    const finish = () => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    };
+    const stop = () => void Speech.stop().then(finish, finish);
+    signal?.addEventListener("abort", stop, { once: true });
+    Speech.speak(text, { onDone: finish, onStopped: finish, onError: finish });
   });
 }
 

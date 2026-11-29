@@ -315,6 +315,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     reportReply: (reply) => ipcRenderer.send(IpcChannels.VOICE_REPLY_CHANNEL, reply),
     reportActivity: (thread, activity) =>
       ipcRenderer.send(IpcChannels.VOICE_ACTIVITY_CHANNEL, thread, activity),
+    reportNotice: (notice) => ipcRenderer.send(IpcChannels.VOICE_NOTICE_CHANNEL, notice),
     onDelivery: (listener) => {
       const wrappedListener = (_event: Electron.IpcRendererEvent, delivery: unknown) => {
         if (typeof delivery !== "object" || delivery === null) return;

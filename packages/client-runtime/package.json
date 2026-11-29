@@ -207,6 +207,14 @@
       "types": "./src/voice-input/dictatedPrompt.ts",
       "default": "./src/voice-input/dictatedPrompt.ts"
     },
+    "./voice-input/steer": {
+      "types": "./src/voice-input/steer.ts",
+      "default": "./src/voice-input/steer.ts"
+    },
+    "./voice-input/turnTaking": {
+      "types": "./src/voice-input/turnTaking.ts",
+      "default": "./src/voice-input/turnTaking.ts"
+    },
     "./voice-input": {
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"

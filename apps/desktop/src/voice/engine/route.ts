@@ -1,15 +1,15 @@
 // @effect-diagnostics globalFetch:off -- Runs in the plain Node voice engine process, outside Effect.
 
-const ROUTE_PROMPT = `Classify a developer's spoken words for a voice assistant. A coding agent works in the developer's project: it changes code and files, runs tests, builds and git commands, investigates bugs, and answers questions about the project and about what it did.
-Answer AGENT if the words ask for that kind of work, ask about the project, code, builds, tests or the agent, or reply to or follow up on the agent (for example "yes, go ahead", "commit that", "use the other branch").
-Answer CHAT for greetings, thanks, small talk, jokes, stories, general knowledge, or questions about the assistant.
+const ROUTE_PROMPT = `Classify a developer's spoken words for a voice assistant. Behind the assistant, an agent runs the T3 Code app for the developer: it starts, reads and messages threads, answers approvals, opens screens and settings, hands tasks to other AI models (Claude, GPT, Gemini, Codex), checks what the coding agents are doing, and does work in the developer's projects (code, files, tests, builds, git, bugs).
+Answer AGENT if the words ask for any of that, ask about the project, code, threads, agents, models, approvals, settings or what is happening in T3 Code, or reply to or follow up on the agent (for example "yes, go ahead", "approve it", "tell it to use the other branch", "show me that thread").
+Answer CHAT for greetings, thanks, small talk, jokes, stories, general knowledge, or questions about the assistant herself.
 Answer with one word: AGENT or CHAT.`;
 
 const AFTER_AGENT = "The assistant has just relayed this message from the coding agent:";
 
 // Without the model, only words that name the work go to the agent.
 const AGENT_WORDS =
-  /\b(agent|code|tests?|build|compile|fix|bug|commit|push|branch|merge|deploy|file|function|refactor|error|PR|pull request|repo)\b/i;
+  /\b(agent|threads?|projects?|approve|deny|code|tests?|build|compile|fix|bug|commit|push|branch|merge|deploy|file|function|refactor|error|PR|pull request|repo)\b/i;
 
 function routeMessages(text: string, agentSaid: string | undefined) {
   const context = agentSaid ? `${AFTER_AGENT}\n"${agentSaid.slice(-600)}"\n\n` : "";
