@@ -6,6 +6,7 @@ import * as NodeChildProcess from "node:child_process";
 import type { PreviewDecode } from "./dictationPreview.ts";
 import type {
   DictationResult,
+  HeardTurn,
   VoiceEngineConfig,
   VoiceEngineEvent,
   VoiceEngineRequest,
@@ -26,6 +27,12 @@ export interface VoiceEngineProcess {
   ) => Promise<DictationResult>;
   /** Decodes audio for the words shown while the dictation key is held. */
   readonly preview: (samples: Float32Array, sampleRate: number) => Promise<PreviewDecode>;
+  /** Transcribes a live turn and decides whether it is for the coding agent. */
+  readonly hear: (
+    samples: Float32Array,
+    sampleRate: number,
+    agentSaid?: string,
+  ) => Promise<HeardTurn>;
   /** Streams Maeve's audio for `text` to `onAudio`; resolves when she finishes or is stopped. */
   readonly speak: (
     text: string,
@@ -55,6 +62,7 @@ export function startVoiceEngineProcess(
   let nextId = 1;
   const dictations = new Map<number, Waiter<DictationResult>>();
   const previews = new Map<number, Waiter<PreviewDecode>>();
+  const hearings = new Map<number, Waiter<HeardTurn>>();
   const utterances = new Map<
     number,
     Waiter<{ ttfaMs: number; stopped: boolean }> & { onAudio: (pcm: Float32Array) => void }
@@ -70,9 +78,11 @@ export function startVoiceEngineProcess(
     markReady.reject(error);
     for (const waiter of dictations.values()) waiter.reject(error);
     for (const waiter of previews.values()) waiter.reject(error);
+    for (const waiter of hearings.values()) waiter.reject(error);
     for (const waiter of utterances.values()) waiter.reject(error);
     dictations.clear();
     previews.clear();
+    hearings.clear();
     utterances.clear();
   };
 
@@ -92,6 +102,10 @@ export function startVoiceEngineProcess(
         previews.get(event.id)?.resolve(event.result);
         previews.delete(event.id);
         break;
+      case "heard":
+        hearings.get(event.id)?.resolve(event.result);
+        hearings.delete(event.id);
+        break;
       case "audio":
         utterances.get(event.id)?.onAudio(event.pcm);
         break;
@@ -103,9 +117,11 @@ export function startVoiceEngineProcess(
         const error = new Error(event.message);
         dictations.get(event.id)?.reject(error);
         previews.get(event.id)?.reject(error);
+        hearings.get(event.id)?.reject(error);
         utterances.get(event.id)?.reject(error);
         dictations.delete(event.id);
         previews.delete(event.id);
+        hearings.delete(event.id);
         utterances.delete(event.id);
         break;
       }
@@ -134,6 +150,14 @@ export function startVoiceEngineProcess(
         previews.set(id, { resolve, reject });
       });
       request({ type: "preview", id, samples, sampleRate });
+      return result;
+    },
+    hear: (samples, sampleRate, agentSaid) => {
+      const id = nextId++;
+      const result = new Promise<HeardTurn>((resolve, reject) => {
+        hearings.set(id, { resolve, reject });
+      });
+      request({ type: "hear", id, samples, sampleRate, agentSaid });
       return result;
     },
     speak: (text, onAudio) => {

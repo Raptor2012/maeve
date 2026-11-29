@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off -- Browser preload code; the microphone idle timer runs outside Effect.
 // Preload for the voice orb window. The page (resources/voice/orb.html) is unchanged from the
 // standalone orb, so this exposes the same `pywebview.api` it calls, and owns the window's audio:
-// microphone capture at 16 kHz for dictation and Maeve's playback at 24 kHz.
+// microphone capture at 16 kHz for dictation and live conversation, and Maeve's playback.
 import { contextBridge, ipcRenderer } from "electron";
 
 const ORB_ACTIONS = [
@@ -22,6 +22,7 @@ const ORB_ACTIONS = [
   "stop",
   "test_voice",
   "toggle_cleanup",
+  "toggle_live",
   "toggle_dock",
   "toggle_follow_active",
   "toggle_maeve_mute",
@@ -110,6 +111,16 @@ registerProcessor("voice-playback", class extends AudioWorkletProcessor {
 const workletUrl = (source: string) =>
   URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 
+interface Capture {
+  readonly context: AudioContext;
+  readonly stream: MediaStream;
+  readonly node: AudioWorkletNode;
+  readonly analyser: AnalyserNode;
+}
+
+// Live conversation streams the microphone to the main process in 40 ms batches.
+const LIVE_BATCH = 640;
+
 interface Playback {
   readonly context: AudioContext;
   readonly node: AudioWorkletNode;
@@ -142,6 +153,8 @@ class OrbAudio {
   private captureIdle: ReturnType<typeof setTimeout> | undefined;
   private playback: Playback | undefined;
   private openingPlayback: Promise<Playback> | undefined;
+  private live: Capture | undefined;
+  private liveGeneration = 0;
   private played = new Map<number, number>();
   private readonly frequency = new Float32Array(256);
   private readonly time = new Float32Array(512);
@@ -190,8 +203,62 @@ class OrbAudio {
     return this.played.get(id) ?? 0;
   }
 
+  // Echo cancellation keeps Maeve's own voice from sounding like the user talking over her.
+  async startLive(): Promise<void> {
+    this.stopLive();
+    const generation = ++this.liveGeneration;
+    const open = (deviceId: string) =>
+      navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false,
+        },
+      });
+    const stream = await open(this.micDevice).catch((error: Error) => {
+      if (!this.micDevice || error.name !== "OverconstrainedError") throw error;
+      return open("");
+    });
+    if (generation !== this.liveGeneration) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    const context = new AudioContext({ sampleRate: 16000, latencyHint: "interactive" });
+    await context.audioWorklet.addModule(workletUrl(CAPTURE_WORKLET));
+    const source = context.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(context, "voice-capture");
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    let batch: Float32Array[] = [];
+    let batched = 0;
+    node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+      batch.push(data);
+      batched += data.length;
+      if (batched < LIVE_BATCH) return;
+      ipcRenderer.send("voice-orb:live-audio", joinChunks(batch));
+      batch = [];
+      batched = 0;
+    };
+    source.connect(node);
+    source.connect(analyser);
+    node.connect(context.destination);
+    this.live = { context, stream, node, analyser };
+    if (generation !== this.liveGeneration) this.stopLive();
+    else if (context.state === "suspended") await context.resume();
+  }
+
+  stopLive(): void {
+    this.liveGeneration++;
+    if (!this.live) return;
+    for (const track of this.live.stream.getTracks()) track.stop();
+    void this.live.context.close();
+    this.live = undefined;
+  }
+
   levels() {
-    const mic = this.capture && this.recording ? this.capture.analyser : undefined;
+    const mic = this.capture && this.recording ? this.capture.analyser : this.live?.analyser;
     const out = this.playback?.analyser;
     return {
       mic: mic ? levelFrom(mic, this.time) : 0,
@@ -227,6 +294,11 @@ class OrbAudio {
   setMic(deviceId: string): void {
     this.micDevice = deviceId;
     this.closeCapture();
+    if (this.live) {
+      this.startLive().catch((error: Error) =>
+        ipcRenderer.send("voice-orb:live-failed", error.message),
+      );
+    }
   }
 
   private async ensureCapture() {
@@ -363,6 +435,12 @@ ipcRenderer.on("voice-orb:audio", (_event, chunk: { id: number; pcm: Float32Arra
   });
 });
 ipcRenderer.on("voice-orb:flush", () => audio.flush());
+ipcRenderer.on("voice-orb:live-start", () => {
+  audio.startLive().catch((error: Error) => {
+    ipcRenderer.send("voice-orb:live-failed", error.message);
+  });
+});
+ipcRenderer.on("voice-orb:live-stop", () => audio.stopLive());
 
 window.addEventListener("DOMContentLoaded", () => {
   window.dispatchEvent(new Event("pywebviewready"));
