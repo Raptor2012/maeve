@@ -22,6 +22,7 @@ import {
   TerminalProviderInstanceNotFoundError,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as NodePtyAdapter from "./NodePtyAdapter.ts";
 import * as Clock from "effect/Clock";
@@ -3147,6 +3148,7 @@ it.layer(
       variable: "CODEX_HOME",
       config: { homePath: "/configured/codex", shadowHomePath: "/configured/codex-shadow" },
       expectedHome: "/configured/codex-shadow",
+      expectedSqliteHome: "/configured/codex",
     },
     {
       name: "Claude home",
@@ -3155,32 +3157,200 @@ it.layer(
       config: { homePath: "/configured/claude" },
       expectedHome: "/configured/claude",
     },
-  ])("prefers $name over the instance environment", ({ driver, variable, config, expectedHome }) =>
+  ])(
+    "prefers $name over the instance environment",
+    ({ driver, variable, config, expectedHome, expectedSqliteHome }) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const serverSettings = yield* ServerSettings.ServerSettingsService;
+        const environment = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment({
+          deriveProviderInstanceConfigMap,
+          serverSettings,
+          fileSystem: yield* FileSystem.FileSystem,
+          path,
+          rawProviderInstanceId: "configured_home",
+          env: undefined,
+        });
+
+        expect(environment[variable]).toBe(path.resolve(expectedHome));
+        expect(environment.CODEX_SQLITE_HOME).toBe(
+          expectedSqliteHome && path.resolve(expectedSqliteHome),
+        );
+      }).pipe(
+        Effect.provide(
+          ServerSettings.layerTest({
+            providerInstances: {
+              [ProviderInstanceId.make("configured_home")]: {
+                driver: ProviderDriverKind.make(driver),
+                environment: [
+                  { name: variable, value: "~/.environment-account", sensitive: false },
+                ],
+                config,
+              },
+            },
+          }),
+        ),
+      ),
+  );
+
+  it.effect("routes a shadow terminal's SQLite to the instance environment CODEX_HOME", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const environment = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment({
         deriveProviderInstanceConfigMap,
         serverSettings,
+        fileSystem: yield* FileSystem.FileSystem,
         path,
-        rawProviderInstanceId: "configured_home",
+        rawProviderInstanceId: "environment_home",
         env: undefined,
-      });
+      }).pipe(Effect.provideService(HostProcess.Environment, {}));
 
-      expect(environment[variable]).toBe(path.resolve(expectedHome));
+      expect(environment.CODEX_HOME).toBe(path.resolve("/configured/environment-shadow"));
+      expect(environment.CODEX_SQLITE_HOME).toBe(path.resolve("/configured/environment-codex"));
     }).pipe(
       Effect.provide(
         ServerSettings.layerTest({
           providerInstances: {
-            [ProviderInstanceId.make("configured_home")]: {
-              driver: ProviderDriverKind.make(driver),
-              environment: [{ name: variable, value: "~/.environment-account", sensitive: false }],
-              config,
+            [ProviderInstanceId.make("environment_home")]: {
+              driver: ProviderDriverKind.make("codex"),
+              environment: [
+                { name: "CODEX_HOME", value: "/configured/environment-codex", sensitive: false },
+              ],
+              config: { shadowHomePath: "/configured/environment-shadow" },
             },
           },
         }),
       ),
     ),
+  );
+
+  // regression: #24486 Windows kept a client's `codex_sqlite_home` beside the host's
+  // CODEX_SQLITE_HOME, and the host's spelling was the one validated and written back.
+  it.effect("ranks a Windows terminal's SQLite home by its source, whatever its casing", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const resolve = (rawProviderInstanceId: string) =>
+        TerminalManager.resolveProviderInstanceTerminalEnvironment({
+          deriveProviderInstanceConfigMap,
+          serverSettings,
+          fileSystem,
+          path,
+          rawProviderInstanceId,
+          env: { codex_sqlite_home: "/configured/client-sqlite" },
+        }).pipe(
+          Effect.provideService(HostProcess.Environment, {
+            CODEX_SQLITE_HOME: "/configured/host-sqlite",
+          }),
+          Effect.provideService(HostProcess.Platform, "win32"),
+        );
+
+      expect(yield* resolve("client_sqlite")).toMatchObject({
+        CODEX_HOME: path.resolve("/configured/client-shadow"),
+        CODEX_SQLITE_HOME: path.resolve("/configured/client-sqlite"),
+      });
+      expect(yield* resolve("instance_sqlite")).toMatchObject({
+        CODEX_SQLITE_HOME: path.resolve("/configured/instance-sqlite"),
+      });
+      expect((yield* resolve("client_sqlite")).codex_sqlite_home).toBeUndefined();
+    }).pipe(
+      Effect.provide(
+        ServerSettings.layerTest({
+          providerInstances: {
+            [ProviderInstanceId.make("client_sqlite")]: {
+              driver: ProviderDriverKind.make("codex"),
+              config: {
+                homePath: "/configured/codex",
+                shadowHomePath: "/configured/client-shadow",
+              },
+            },
+            [ProviderInstanceId.make("instance_sqlite")]: {
+              driver: ProviderDriverKind.make("codex"),
+              environment: [
+                {
+                  name: "Codex_Sqlite_Home",
+                  value: "/configured/instance-sqlite",
+                  sensitive: false,
+                },
+              ],
+              config: {
+                homePath: "/configured/codex",
+                shadowHomePath: "/configured/instance-shadow",
+              },
+            },
+          },
+        }),
+      ),
+    ),
+  );
+
+  // regression: #24486 a terminal for a legacy Windows shadow must refuse as its provider does,
+  // since a Codex typed into it would keep writing the stranded WAL.
+  it.effect.skipIf(!symlinksSupported)(
+    "refuses a Windows shadow terminal whose shadow holds WAL data, with the provider's advice",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fileSystem.realPath(
+          yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-terminal-sqlite-" }),
+        );
+        const sharedHome = path.join(root, "codex");
+        const shadowHome = path.join(root, "shadow");
+        yield* fileSystem.makeDirectory(sharedHome, { recursive: true });
+        yield* fileSystem.makeDirectory(shadowHome, { recursive: true });
+        yield* fileSystem.writeFileString(path.join(sharedHome, "state_5.sqlite"), "db");
+        yield* fileSystem.symlink(
+          path.join(sharedHome, "state_5.sqlite"),
+          path.join(shadowHome, "state_5.sqlite"),
+        );
+        const wal = path.join(shadowHome, "state_5.sqlite-wal");
+        yield* fileSystem.writeFileString(wal, "frames the shared home lacks");
+        const resolve = Effect.gen(function* () {
+          return yield* TerminalManager.resolveProviderInstanceTerminalEnvironment({
+            deriveProviderInstanceConfigMap,
+            serverSettings: yield* ServerSettings.ServerSettingsService,
+            fileSystem,
+            path,
+            rawProviderInstanceId: "legacy_shadow",
+            env: undefined,
+          });
+        }).pipe(
+          Effect.provide(
+            ServerSettings.layerTest({
+              providerInstances: {
+                [ProviderInstanceId.make("legacy_shadow")]: {
+                  driver: ProviderDriverKind.make("codex"),
+                  config: { homePath: sharedHome, shadowHomePath: shadowHome },
+                },
+              },
+            }),
+          ),
+          Effect.provideService(HostProcess.Environment, {}),
+        );
+
+        const error = yield* resolve.pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+          Effect.flip,
+        );
+        expect(error._tag).toBe("TerminalProviderEnvironmentError");
+        expect(error.message).toContain("state_5.sqlite-wal");
+        expect(error.message).toContain("T3 did not change any SQLite files");
+        expect(yield* fileSystem.readFileString(wal)).toBe("frames the shared home lacks");
+
+        yield* fileSystem.remove(wal);
+        const environment = yield* resolve.pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+        );
+        expect(environment).toMatchObject({
+          CODEX_HOME: shadowHome,
+          CODEX_SQLITE_HOME: sharedHome,
+        });
+        // The pin is for commands T3 builds; a terminal never passes it on.
+        expect(environment.T3CODE_CODEX_SQLITE_HOME).toBeUndefined();
+      }),
   );
 
   it.effect("restarts a running terminal when the resolved provider environment changes", () =>
