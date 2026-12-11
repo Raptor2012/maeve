@@ -5,6 +5,7 @@ import { describe, it } from "vite-plus/test";
 import {
   codexAppServerArgs,
   codexExecLaunchArgs,
+  codexLaunchArgSettingSqliteHome,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
 } from "./codexLaunchArgs.ts";
@@ -35,7 +36,7 @@ describe("codexAppServerArgs", () => {
     },
   ])("asks Codex to unload unsubscribed threads immediately and $name", (row) => {
     const launchArgs = resolveCodexLaunchArgs(row.launchArgs, row.environment ?? {});
-    NodeAssert.deepStrictEqual(codexAppServerArgs(launchArgs), [
+    NodeAssert.deepStrictEqual(codexAppServerArgs(launchArgs, undefined), [
       "app-server",
       "-c",
       "thread_unload_delay_secs=0",
@@ -47,7 +48,10 @@ describe("codexAppServerArgs", () => {
 describe("codexExecLaunchArgs", () => {
   it("keeps shared codex flags and omits app-server-only flags", () => {
     NodeAssert.deepStrictEqual(
-      codexExecLaunchArgs('--strict-config --enable foo --listen off --config model="gpt 5"'),
+      codexExecLaunchArgs(
+        '--strict-config --enable foo --listen off --config model="gpt 5"',
+        undefined,
+      ),
       ["--strict-config", "--enable", "foo", "--config", "model=gpt 5"],
     );
   });
@@ -55,13 +59,13 @@ describe("codexExecLaunchArgs", () => {
   it("keeps user hooks, apps, and plugins off during text generation", () => {
     const launchArgs =
       "--enable hooks --enable=hooks --enable codex_hooks --enable=codex_hooks --enable apps --enable=apps --enable connectors --enable=connectors --enable plugins --enable=plugins --enable foo --disable hooks";
-    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs), [
+    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs, undefined), [
       "--enable",
       "foo",
       "--disable",
       "hooks",
     ]);
-    NodeAssert.deepStrictEqual(codexMcpListLaunchArgs(launchArgs), [
+    NodeAssert.deepStrictEqual(codexMcpListLaunchArgs(launchArgs, undefined), [
       "--enable",
       "hooks",
       "--enable=hooks",
@@ -76,9 +80,10 @@ describe("codexExecLaunchArgs", () => {
   });
 
   it("does not pair value-taking flags with adjacent flags", () => {
-    NodeAssert.deepStrictEqual(codexExecLaunchArgs("--config --strict-config --enable --disable"), [
-      "--strict-config",
-    ]);
+    NodeAssert.deepStrictEqual(
+      codexExecLaunchArgs("--config --strict-config --enable --disable", undefined),
+      ["--strict-config"],
+    );
   });
 });
 
@@ -86,7 +91,7 @@ describe.each(["", "="])("codex exec and mcp list launch args with -p%swork", (s
   const launchArgs = `--strict-config --oss --local-provider ollama --profile local -p${separator}work -c${separator}model_provider=ollama --listen off --enable foo`;
 
   it("keeps the local model provider flags for codex exec", () => {
-    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs), [
+    NodeAssert.deepStrictEqual(codexExecLaunchArgs(launchArgs, undefined), [
       "--strict-config",
       "--oss",
       "--local-provider",
@@ -101,7 +106,7 @@ describe.each(["", "="])("codex exec and mcp list launch args with -p%swork", (s
   });
 
   it("keeps the selected profile and drops exec-only flags for codex mcp list", () => {
-    NodeAssert.deepStrictEqual(codexMcpListLaunchArgs(launchArgs), [
+    NodeAssert.deepStrictEqual(codexMcpListLaunchArgs(launchArgs, undefined), [
       "--profile",
       "local",
       "-p=work",
@@ -109,5 +114,64 @@ describe.each(["", "="])("codex exec and mcp list launch args with -p%swork", (s
       "--enable",
       "foo",
     ]);
+  });
+});
+
+describe("codexLaunchArgSettingSqliteHome", () => {
+  it.each([
+    ['-c sqlite_home="/my shadow"', "sqlite_home=/my shadow"],
+    ["--config sqlite_home=/shadow", "sqlite_home=/shadow"],
+    ["--config=sqlite_home='/shadow'", "--config=sqlite_home=/shadow"],
+    ["-csqlite_home=/shadow", "-csqlite_home=/shadow"],
+    ["-c=sqlite_home=/shadow", "-c=sqlite_home=/shadow"],
+    ["--strict-config -c ' sqlite_home = \"/shadow\"'", ' sqlite_home = "/shadow"'],
+    // Codex 0.170.0 ignores a quoted key, but a later release may not.
+    [`-c '"sqlite_home"="/shadow"'`, '"sqlite_home"="/shadow"'],
+  ])("finds the override in %s", (launchArgs, expected) => {
+    NodeAssert.equal(codexLaunchArgSettingSqliteHome(launchArgs), expected);
+  });
+
+  // regression: #24486 any argument holding `sqlite_home=` counted, so Windows refused an MCP
+  // server's own variable and text that only mentioned the setting.
+  it.each([
+    `-c 'mcp_servers.example.env.sqlite_home="MCP-only"'`,
+    `--config=mcp_servers.example.env.sqlite_home=MCP-only`,
+    `-c 'developer_instructions="Leave sqlite_home=unset"'`,
+    "-c sqlite_home.nested=1",
+    "-c model=sqlite_home",
+    "--strict-config --enable sqlite_home",
+    "",
+  ])("leaves %s alone", (launchArgs) => {
+    NodeAssert.equal(codexLaunchArgSettingSqliteHome(launchArgs), undefined);
+  });
+});
+
+describe("pinned SQLite home", () => {
+  // regression: #24486 a sqlite_home in any Codex config layer outranked CODEX_SQLITE_HOME.
+  it("puts the SQLite home T3 validated after the launch args of every Codex command", () => {
+    const environment = { T3CODE_CODEX_SQLITE_HOME: String.raw`C:\Users\me\.codex` };
+    const pin = ["-c", String.raw`sqlite_home='C:\Users\me\.codex'`];
+
+    NodeAssert.deepStrictEqual(codexAppServerArgs("--strict-config", environment), [
+      "app-server",
+      "-c",
+      "thread_unload_delay_secs=0",
+      "--strict-config",
+      ...pin,
+    ]);
+    NodeAssert.deepStrictEqual(codexExecLaunchArgs("--strict-config", environment), [
+      "--strict-config",
+      ...pin,
+    ]);
+    NodeAssert.deepStrictEqual(codexMcpListLaunchArgs("--enable foo", environment), [
+      "--enable",
+      "foo",
+      ...pin,
+    ]);
+    // A TOML literal string cannot hold an apostrophe.
+    NodeAssert.deepStrictEqual(
+      codexMcpListLaunchArgs("", { T3CODE_CODEX_SQLITE_HOME: String.raw`C:\O'Neil\.codex` }),
+      ["-c", String.raw`sqlite_home="C:\\O'Neil\\.codex"`],
+    );
   });
 });
