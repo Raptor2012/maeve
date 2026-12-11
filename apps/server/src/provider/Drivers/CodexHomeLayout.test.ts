@@ -719,7 +719,11 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
               codexHomeEnvironment(layout, environment).pipe(Effect.result),
             ]);
 
-          for (const value of [`'${sharedHome}'`, `"${sharedHome}/" # shared`, `'${alias}'`]) {
+          for (const value of [
+            `'${sharedHome}'`,
+            `${JSON.stringify(`${sharedHome}/`)} # shared`,
+            `'${alias}'`,
+          ]) {
             yield* writeTextFile(sharedConfig, `model = "gpt"\nsqlite_home = ${value}\n`);
             for (const launched of yield* launch()) {
               expect(launched).toMatchObject({
