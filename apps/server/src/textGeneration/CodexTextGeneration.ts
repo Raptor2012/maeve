@@ -339,10 +339,10 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         binary,
         cwd,
         env,
-        launchArgs: codexMcpListLaunchArgs(launchArgs),
+        launchArgs: codexMcpListLaunchArgs(launchArgs, effectiveEnvironment),
       });
       const mcpServersOff = codexMcpServersOff(enabledMcpServers);
-      const execLaunchArgs = codexExecLaunchArgs(launchArgs);
+      const execLaunchArgs = codexExecLaunchArgs(launchArgs, effectiveEnvironment);
       // A user's daybreak=true fails models without Daybreak. Strict config rejects the key
       // before Codex 0.161. Probe the executable because discovery may predate a CLI replacement.
       // Unknown versions leave the key unset.

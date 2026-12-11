@@ -203,10 +203,10 @@ export const CodexDriver: ProviderDriver<
     const installation = yield* CodexInstallation.CodexInstallation;
     const modelCatalog = yield* ModelCatalog.ModelCatalog;
     const currentCatalog = modelCatalog.current(DRIVER_KIND);
-    const processEnv = yield* withVendorCliInstallPath(
+    const environmentOverrides = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
-    const environmentHome = processEnv.CODEX_HOME;
+    const environmentHome = environmentOverrides.CODEX_HOME;
     const homeConfig =
       !config.homePath.trim() && environmentHome?.trim()
         ? { ...config, homePath: environmentHome }
@@ -228,7 +228,11 @@ export const CodexDriver: ProviderDriver<
         canInstall: ["", "codex"].includes(config.binaryPath.trim()),
       },
     });
-    yield* materializeCodexShadowHome(homeLayout).pipe(
+    const processEnv = yield* materializeCodexShadowHome(
+      homeLayout,
+      environmentOverrides,
+      resolveCodexLaunchArgs(config.launchArgs, environmentOverrides),
+    ).pipe(
       Effect.mapError(
         (cause) =>
           new ProviderDriverError({

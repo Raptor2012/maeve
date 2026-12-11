@@ -83,7 +83,11 @@ import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
-import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
+import {
+  codexHomeEnvironment,
+  isCodexShadowHomeSqliteError,
+  resolveCodexHomeLayout,
+} from "../provider/Drivers/CodexHomeLayout.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
 import type { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -2063,6 +2067,7 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
 )(function* (input: {
   readonly deriveProviderInstanceConfigMap: typeof deriveProviderInstanceConfigMap;
   readonly serverSettings: ServerSettings.ServerSettingsService["Service"];
+  readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
   readonly rawProviderInstanceId: string;
   readonly env: Record<string, string> | undefined;
@@ -2082,11 +2087,59 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     const config = decodeCodexSettings(instance.config ?? {});
     if (Option.isSome(config)) {
       vendorCli = config.value.setupMode !== "managed";
-      const layout = yield* resolveCodexHomeLayout(config.value).pipe(
-        Effect.provideService(Path.Path, input.path),
-      );
+      const hostEnvironment = yield* HostProcess.Environment;
+      // A shadow shares the instance environment's CODEX_HOME, as the provider resolves it.
+      const environmentHome = (yield* mergeProviderInstanceEnvironment(
+        instance.environment,
+        hostEnvironment,
+      )).CODEX_HOME;
+      const layout = yield* resolveCodexHomeLayout(
+        config.value.shadowHomePath.trim() &&
+          !config.value.homePath.trim() &&
+          environmentHome?.trim()
+          ? { ...config.value, homePath: environmentHome }
+          : config.value,
+      ).pipe(Effect.provideService(Path.Path, input.path));
       if (layout.effectiveHomePath)
         resolved = { ...resolved, CODEX_HOME: layout.effectiveHomePath };
+      if (layout.mode === "authOverlay") {
+        const windows = yield* HostProcess.isWindows;
+        const launchEnvironment = { ...hostEnvironment };
+        for (const [name, value] of Object.entries(resolved)) {
+          // Windows reads names without regard to case, so a client's or instance's spelling must
+          // replace the host's rather than sit beside it.
+          if (windows) {
+            for (const inherited of Object.keys(launchEnvironment)) {
+              if (inherited.toUpperCase() === name.toUpperCase())
+                delete launchEnvironment[inherited];
+            }
+          }
+          launchEnvironment[name] = value;
+        }
+        const sqliteEnvironment = yield* codexHomeEnvironment(layout, launchEnvironment).pipe(
+          Effect.mapError(
+            (cause) =>
+              new TerminalProviderEnvironmentError({
+                providerInstanceId,
+                ...(isCodexShadowHomeSqliteError(cause) ? { detail: cause.message } : {}),
+                cause,
+              }),
+          ),
+          Effect.provideService(FileSystem.FileSystem, input.fileSystem),
+          Effect.provideService(Path.Path, input.path),
+        );
+        const sqliteHome = sqliteEnvironment.CODEX_SQLITE_HOME;
+        if (sqliteHome) {
+          resolved = {
+            ...Object.fromEntries(
+              Object.entries(resolved).filter(
+                ([name]) => !windows || name.toUpperCase() !== "CODEX_SQLITE_HOME",
+              ),
+            ),
+            CODEX_SQLITE_HOME: sqliteHome,
+          };
+        }
+      }
     }
   } else if (instance.driver === "claudeAgent") {
     vendorCli = true;
@@ -2131,6 +2184,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
   const portDiscovery = yield* PortScanner.PortDiscovery;
   const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const resolveProviderInstanceEnvironment = Effect.fn(
     "terminal.resolveProviderInstanceEnvironment",
@@ -2138,6 +2192,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
     resolveProviderInstanceTerminalEnvironment({
       deriveProviderInstanceConfigMap: deriveConfigMap,
       serverSettings,
+      fileSystem,
       path,
       rawProviderInstanceId,
       env,

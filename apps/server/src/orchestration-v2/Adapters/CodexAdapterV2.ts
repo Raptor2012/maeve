@@ -2325,17 +2325,28 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
   const serverConfig = yield* ServerConfig;
   const homeLayout = yield* resolveCodexHomeLayout(config);
 
-  yield* materializeCodexShadowHome(homeLayout).pipe(
-    Effect.mapError(
-      (cause) =>
-        new ProviderAdapterDriverCreateError({
-          driver: CODEX_DRIVER_KIND,
-          instanceId,
-          detail: "Failed to materialize the Codex shadow home.",
-          cause,
-        }),
-    ),
+  const environmentOverrides = yield* mergeProviderInstanceEnvironment(
+    environment,
+    hostEnvironment,
   );
+  const processEnv =
+    hooks.resolveRuntime === undefined
+      ? yield* materializeCodexShadowHome(
+          homeLayout,
+          environmentOverrides,
+          resolveCodexLaunchArgs(config.launchArgs, environmentOverrides),
+        ).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProviderAdapterDriverCreateError({
+                driver: CODEX_DRIVER_KIND,
+                instanceId,
+                detail: "Failed to prepare the Codex shadow home.",
+                cause,
+              }),
+          ),
+        )
+      : environmentOverrides;
 
   const settings = {
     ...config,
@@ -2345,15 +2356,12 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
     launchArgs: codexHomeLaunchArgs(yield* Path.Path, homeLayout, config.launchArgs),
   } satisfies CodexSettings;
 
-  const mergedEnvironment = yield* mergeProviderInstanceEnvironment(environment, hostEnvironment);
   return yield* makeCodexAdapterV2({
     instanceId,
     settings,
     // Managed setup runs its private runtime, so only an existing Codex looks on the vendor PATH.
     environment:
-      config.setupMode === "managed"
-        ? mergedEnvironment
-        : yield* withVendorCliInstallPath(mergedEnvironment),
+      config.setupMode === "managed" ? processEnv : yield* withVendorCliInstallPath(processEnv),
     clientFactory,
     digest,
     fileSystem,
