@@ -115,12 +115,12 @@ function VoiceSetupControl(props: {
   const sizeGb = (status.totalBytes / 1e9).toFixed(1);
   const label =
     status.phase === "downloading"
-      ? gt("Downloading voice models: {percent}%. Click to cancel.", { percent })
+      ? gt`Downloading voice models: ${{ percent }}%. Click to cancel.`
       : status.phase === "installing"
-        ? gt("Installing voice…")
+        ? gt`Installing voice…`
         : status.phase === "failed"
-          ? gt("Voice setup failed: {error} Click to try again.", { error: status.error ?? "" })
-          : gt("Set up voice");
+          ? gt`Voice setup failed: ${{ error: status.error ?? "" }} Click to try again.`
+          : gt`Set up voice`;
   const onClick = () => {
     if (status.phase === "downloading") bridge.setup("cancel");
     else if (status.phase === "failed") bridge.setup("start");
@@ -150,7 +150,7 @@ function VoiceSetupControl(props: {
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>{gt("Set up local voice?")}</AlertDialogTitle>
+            <AlertDialogTitle>{gt`Set up local voice?`}</AlertDialogTitle>
             <AlertDialogDescription>
               <T>
                 This downloads about <Var>{sizeGb}</Var> GB of speech recognition, cleanup and voice

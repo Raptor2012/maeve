@@ -67,22 +67,22 @@ export function MaeveVoiceScreen(props: StaticScreenProps<{ environmentId: strin
     };
   }, [environmentId, navigation, operateDenied]);
 
-  const title = gt("Talk to Maeve");
+  const title = gt`Talk to Maeve`;
   const phase = operateDenied ? "paused" : sessionPhase;
-  const error = operateDenied ? gt("This connection cannot send messages.") : sessionError;
+  const error = operateDenied ? gt`This connection cannot send messages.` : sessionError;
   const label = {
-    starting: gt("Starting microphone…"),
-    listening: gt("Listening", { $context: "voice session status" }),
-    hearing: gt("Hearing you"),
-    thinking: gt("Thinking", { $context: "voice session status" }),
-    speaking: gt("Speaking", { $context: "voice session status" }),
-    paused: gt("Microphone paused"),
+    starting: gt`Starting microphone…`,
+    listening: gt({ context: "voice session status" })`Listening`,
+    hearing: gt`Hearing you`,
+    thinking: gt({ context: "voice session status" })`Thinking`,
+    speaking: gt({ context: "voice session status" })`Speaking`,
+    paused: gt`Microphone paused`,
   }[phase];
   const speaking = phase === "speaking";
   const tapLabel = speaking
-    ? gt("Stop speaking")
+    ? gt`Stop speaking`
     : phase === "paused" && !operateDenied
-      ? gt("Resume listening")
+      ? gt`Resume listening`
       : undefined;
   const icon = speaking ? "stop.fill" : phase === "thinking" ? "ellipsis" : "mic";
   const close = () => {
@@ -134,8 +134,8 @@ export function MaeveVoiceScreen(props: StaticScreenProps<{ environmentId: strin
           ) : null}
           {spoken || reply ? (
             <View className="w-full gap-5">
-              {spoken ? <Transcript label={gt("You said")} text={spoken} /> : null}
-              {reply ? <Transcript label={gt("Maeve said")} text={reply} /> : null}
+              {spoken ? <Transcript label={gt`You said`} text={spoken} /> : null}
+              {reply ? <Transcript label={gt`Maeve said`} text={reply} /> : null}
             </View>
           ) : null}
         </View>

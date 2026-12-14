@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Thread ids are made in React handlers on web and mobile, outside Effect.
+// oxlint-disable effecttsgo/global-date -- Thread ids are made in React handlers on web and mobile, outside Effect.
 // Hands-free steering: a pinned "Maeve" thread runs T3 Code for the developer by voice.
 // Desktop Live mode and the mobile voice screen both talk to the same thread.
 

@@ -1,5 +1,5 @@
-// @effect-diagnostics globalTimers:off -- The shutdown watchdog runs at a child-process callback boundary.
-// @effect-diagnostics nodeBuiltinImport:off -- Owns the voice engine child process.
+// oxlint-disable effecttsgo/global-timers -- The shutdown watchdog runs at a child-process callback boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns the voice engine child process.
 
 import * as NodeChildProcess from "node:child_process";
 

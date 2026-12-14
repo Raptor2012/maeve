@@ -17295,7 +17295,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25067,5 +25072,22 @@
   "020d18c320e5dd3f": "Przenieś niżej",
   "f706aecb14cff5d5": ["Wejście: ", ["tokens"], ", ", ["cached"], " z pamięci podręcznej"],
   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
-  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]]
+  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]],
+  "810ad7fb23f27eb3": ["Pobieranie modeli głosowych: ", ["percent"], "%. Kliknij, aby anulować."],
+  "6d8c89268047d6bb": "Instalowanie głosu…",
+  "20bc9dcbcbbeb72b": [
+    "Konfiguracja głosu nie powiodła się: ",
+    ["error"],
+    " Kliknij, aby spróbować ponownie."
+  ],
+  "f7ee1519216bdda3": "Skonfiguruj głos",
+  "d7754a30fa3bf8b5": "Skonfigurować lokalny głos?",
+  "f18f598d9201968d": [
+    "Zostanie pobranych około ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " GB modeli rozpoznawania mowy, porządkowania tekstu i głosu z Hugging Face i GitHuba. Potem dyktowanie i czytane odpowiedzi działają w całości na tym komputerze."
+  ]
 }

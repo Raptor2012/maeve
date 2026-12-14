@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- Live audio runs on WebSocket and microphone callbacks outside Effect.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- Live audio runs on WebSocket and microphone callbacks outside Effect.
 // A live spoken conversation with Maeve through llama-server's realtime endpoint (LFM3-Audio).
 // Each turn is also transcribed and routed: chat is answered by the voice model, requests for
 // project work go to the coding agent, and the agent's replies come back as short spoken updates.

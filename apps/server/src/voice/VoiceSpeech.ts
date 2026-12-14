@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- Closes the idle voice engine outside Effect, alongside its process.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- Closes the idle voice engine outside Effect, alongside its process.
 
 import { VoiceSpeechError } from "@t3tools/contracts";
 import { DictationPreview, type PreviewDecode } from "@t3tools/shared/dictationPreview";

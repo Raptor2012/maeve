@@ -1,15 +1,6 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-vi.mock("./replyPlayback", () => ({
-  playReplyAudio: vi.fn(),
-  speakWithPhoneVoice: vi.fn(),
-  stopReplyAudio: vi.fn(),
-}));
-vi.mock("../../state/threads", () => ({ environmentThreadDetails: {} }));
-vi.mock("../../state/voiceSpeech", () => ({ voiceSpeechEnvironment: {} }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: vi.fn() }));
-
-import { VoiceReplyFollower } from "./threadVoiceReplies";
+import { VoiceReplyFollower } from "./voiceReplyFollower";
 
 const assistant = (id: string, text: string, streaming = false) => ({
   id,

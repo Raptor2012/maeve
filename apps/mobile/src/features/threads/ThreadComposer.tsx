@@ -1263,7 +1263,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     voicePhase === "post-processing"
                   }
                   audioLevels={
-                    hostDictation.phase === "idle" ? voiceInput.audioLevels : hostDictation.audioLevels
+                    hostDictation.phase === "idle"
+                      ? voiceInput.audioLevels
+                      : hostDictation.audioLevels
                   }
                   onPress={toggleDictation}
                 />

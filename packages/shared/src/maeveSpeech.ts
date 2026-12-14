@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Owns the t3-maeve-tts child process and its pipes.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns the t3-maeve-tts child process and its pipes.
 
 import * as NodeChildProcess from "node:child_process";
 

@@ -1,5 +1,5 @@
-// @effect-diagnostics globalTimers:off -- Child-process shutdown watchdogs run outside any Effect fiber.
-// @effect-diagnostics nodeBuiltinImport:off -- Owns the per-platform global hotkey helper processes.
+// oxlint-disable effecttsgo/global-timers -- Child-process shutdown watchdogs run outside any Effect fiber.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns the per-platform global hotkey helper processes.
 
 import * as NodeChildProcess from "node:child_process";
 

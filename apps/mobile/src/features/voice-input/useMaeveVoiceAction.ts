@@ -16,7 +16,7 @@ export function useMaeveVoiceAction() {
   if (environments.length === 0) return null;
 
   return {
-    accessibilityLabel: gt("Talk to Maeve"),
+    accessibilityLabel: gt`Talk to Maeve`,
     icon: "mic" as const,
     onPress: () => {
       if (!rootNavigationRef.isReady()) return;

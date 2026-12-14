@@ -23272,16 +23272,19 @@
   "f706aecb14cff5d5": ["Indata: ", ["tokens"], ", ", ["cached"], " cachade"],
   "4dfea773d58f15a8": ["Indata: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Utdata: ", ["tokens"]],
-  "95465d95f496951c": "Laddar ner röstmodeller: {percent} %. Klicka för att avbryta.",
-  "51c59697d44bb05e": "Installerar röst…",
-  "7eeddbc19eaef47a": "Det gick inte att konfigurera rösten: {error} Klicka för att försöka igen.",
-  "505aede3f393ddf1": "Konfigurera röst",
-  "a984bf8aa20a1209": "Konfigurera lokal röst?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": ["Laddar ner röstmodeller: ", ["percent"], " %. Klicka för att avbryta."],
+  "6d8c89268047d6bb": "Installerar röst…",
+  "20bc9dcbcbbeb72b": [
+    "Det gick inte att konfigurera rösten: ",
+    ["error"],
+    " Klicka för att försöka igen."
+  ],
+  "f7ee1519216bdda3": "Konfigurera röst",
+  "d7754a30fa3bf8b5": "Konfigurera lokal röst?",
+  "f18f598d9201968d": [
     "Det här laddar ner cirka ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " GB modeller för taligenkänning, textrensning och röst från Hugging Face och GitHub. Därefter körs diktering och upplästa svar helt på den här datorn."

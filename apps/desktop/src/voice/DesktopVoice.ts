@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Checks bundled voice resources on disk.
+// oxlint-disable effecttsgo/node-builtin-import -- Checks bundled voice resources on disk.
 
 import * as NodeFS from "node:fs";
 

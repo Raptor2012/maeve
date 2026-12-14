@@ -23131,16 +23131,15 @@
   "f706aecb14cff5d5": ["Input: ", ["tokens"], ", ", ["cached"], " cached"],
   "4dfea773d58f15a8": ["Input: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Output: ", ["tokens"]],
-  "95465d95f496951c": "Downloading voice models: {percent}%. Click to cancel.",
-  "51c59697d44bb05e": "Installing voice…",
-  "7eeddbc19eaef47a": "Voice setup failed: {error} Click to try again.",
-  "505aede3f393ddf1": "Set up voice",
-  "a984bf8aa20a1209": "Set up local voice?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": ["Downloading voice models: ", ["percent"], "%. Click to cancel."],
+  "6d8c89268047d6bb": "Installing voice…",
+  "20bc9dcbcbbeb72b": ["Voice setup failed: ", ["error"], " Click to try again."],
+  "f7ee1519216bdda3": "Set up voice",
+  "d7754a30fa3bf8b5": "Set up local voice?",
+  "f18f598d9201968d": [
     "This downloads about ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " GB of speech recognition, cleanup and voice models from Hugging Face and GitHub. After that, dictation and spoken replies run entirely on this computer."

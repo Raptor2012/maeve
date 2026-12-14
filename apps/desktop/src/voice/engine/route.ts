@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off -- Runs in the plain Node voice engine process, outside Effect.
+// oxlint-disable effecttsgo/global-fetch -- Runs in the plain Node voice engine process, outside Effect.
 
 const ROUTE_PROMPT = `Classify a developer's spoken words for a voice assistant. Behind the assistant, an agent runs the T3 Code app for the developer: it starts, reads and messages threads, answers approvals, opens screens and settings, hands tasks to other AI models (Claude, GPT, Gemini, Codex), checks what the coding agents are doing, and does work in the developer's projects (code, files, tests, builds, git, bugs).
 Answer AGENT if the words ask for any of that, ask about the project, code, threads, agents, models, approvals, settings or what is happening in T3 Code, or reply to or follow up on the agent (for example "yes, go ahead", "approve it", "tell it to use the other branch", "show me that thread").

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Checks model files on disk before the engine starts.
+// oxlint-disable effecttsgo/node-builtin-import -- Checks model files on disk before the engine starts.
 
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

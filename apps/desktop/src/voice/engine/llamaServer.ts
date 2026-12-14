@@ -1,6 +1,6 @@
-// @effect-diagnostics globalTimers:off -- Plain Node helper run inside the voice engine process.
-// @effect-diagnostics globalFetch:off globalDate:off -- Health polling in the plain Node voice engine process.
-// @effect-diagnostics nodeBuiltinImport:off -- Owns a llama-server child process and its port.
+// oxlint-disable effecttsgo/global-timers -- Plain Node helper run inside the voice engine process.
+// oxlint-disable effecttsgo/global-fetch, effecttsgo/global-date -- Health polling in the plain Node voice engine process.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns a llama-server child process and its port.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeNet from "node:net";

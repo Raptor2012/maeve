@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off -- Browser preload code; the microphone idle timer runs outside Effect.
+// oxlint-disable effecttsgo/global-timers -- Browser preload code; the microphone idle timer runs outside Effect.
 // Preload for the voice orb window. The page (resources/voice/orb.html) is unchanged from the
 // standalone orb, so this exposes the same `pywebview.api` it calls, and owns the window's audio:
 // microphone capture at 16 kHz for dictation and live conversation, and Maeve's playback.

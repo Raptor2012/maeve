@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Loads the sherpa-onnx native addon in the voice engine process.
+// oxlint-disable effecttsgo/node-builtin-import -- Loads the sherpa-onnx native addon in the voice engine process.
 
 import * as NodePath from "node:path";
 

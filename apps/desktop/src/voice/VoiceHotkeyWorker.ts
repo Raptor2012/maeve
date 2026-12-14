@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off -- A plain Node child; the poll runs outside any Effect fiber.
+// oxlint-disable effecttsgo/global-timers -- A plain Node child; the poll runs outside any Effect fiber.
 // Windows: watches the dictation button (held) and the voice toggle chord, system-wide.
 // GetAsyncKeyState reads mouse buttons too, so no input hook is installed and nothing is swallowed.
 import { loadWindowsForegroundApi } from "../electron/WindowsForeground.ts";

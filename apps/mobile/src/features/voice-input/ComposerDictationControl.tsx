@@ -290,7 +290,7 @@ export function ComposerDictateAction(props: {
   const iconSize = Math.round((props.size === "large" ? 20 : 16) * scale);
   return (
     <Pressable
-      accessibilityLabel={props.active ? gt("Stop dictating") : gt("Dictate")}
+      accessibilityLabel={props.active ? gt`Stop dictating` : gt`Dictate`}
       accessibilityRole="button"
       accessibilityState={{ busy: props.transcribing, disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
@@ -299,7 +299,7 @@ export function ComposerDictateAction(props: {
       style={{ opacity: props.disabled && !props.active ? 0.4 : 1 }}
     >
       <View
-        className={`items-center justify-center rounded-full ${props.active ? "bg-primary" : ""}`}
+        className={`items-center justify-center rounded-full ${props.active || props.transcribing ? "bg-primary" : ""}`}
         style={{ width: circleSize, height: circleSize }}
       >
         {props.transcribing ? (
@@ -331,7 +331,7 @@ export function ComposerReadAloudToggle(props: {
   const iconSize = Math.round((props.size === "large" ? 20 : 16) * scale);
   return (
     <Pressable
-      accessibilityLabel={props.on ? gt("Stop reading replies aloud") : gt("Read replies aloud")}
+      accessibilityLabel={props.on ? gt`Stop reading replies aloud` : gt`Read replies aloud`}
       accessibilityRole="switch"
       accessibilityState={{ checked: props.on }}
       className="size-[44px] shrink-0 items-center justify-center active:opacity-70"

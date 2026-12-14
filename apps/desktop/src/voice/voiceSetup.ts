@@ -1,5 +1,5 @@
-// @effect-diagnostics globalFetch:off globalTimers:off globalDate:off -- Plain Node downloader in the Electron main process, outside Effect.
-// @effect-diagnostics nodeBuiltinImport:off -- Writes model files and unpacks llama-server.
+// oxlint-disable effecttsgo/global-fetch, effecttsgo/global-date -- Plain Node downloader in the Electron main process, outside Effect.
+// oxlint-disable effecttsgo/node-builtin-import -- Writes model files and unpacks llama-server.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

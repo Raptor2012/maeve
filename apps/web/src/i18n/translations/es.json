@@ -23431,16 +23431,15 @@
   "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " en caché"],
   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Salida: ", ["tokens"]],
-  "95465d95f496951c": "Descargando modelos de voz: {percent} %. Haz clic para cancelar.",
-  "51c59697d44bb05e": "Instalando la voz…",
-  "7eeddbc19eaef47a": "No se pudo configurar la voz: {error} Haz clic para reintentar.",
-  "505aede3f393ddf1": "Configurar la voz",
-  "a984bf8aa20a1209": "¿Configurar la voz local?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": ["Descargando modelos de voz: ", ["percent"], " %. Haz clic para cancelar."],
+  "6d8c89268047d6bb": "Instalando la voz…",
+  "20bc9dcbcbbeb72b": ["No se pudo configurar la voz: ", ["error"], " Haz clic para reintentar."],
+  "f7ee1519216bdda3": "Configurar la voz",
+  "d7754a30fa3bf8b5": "¿Configurar la voz local?",
+  "f18f598d9201968d": [
     "Se descargarán unos ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " GB de modelos de reconocimiento de voz, limpieza y voz desde Hugging Face y GitHub. Después, el dictado y las respuestas habladas funcionan por completo en este equipo."

@@ -1,5 +1,5 @@
-// @effect-diagnostics globalTimers:off globalDate:off -- The orb's 30 Hz tick and timestamps run outside Effect, like the standalone orb's engine loop.
-// @effect-diagnostics nodeBuiltinImport:off -- Reads and writes the voice preferences file.
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-date -- The orb's 30 Hz tick and timestamps run outside Effect, like the standalone orb's engine loop.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads and writes the voice preferences file.
 
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";

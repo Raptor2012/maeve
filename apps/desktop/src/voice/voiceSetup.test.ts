@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises real downloads against a local HTTP server.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises real downloads against a local HTTP server.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

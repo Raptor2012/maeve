@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off -- Runs in the plain Node voice engine process, outside Effect.
+// oxlint-disable effecttsgo/global-fetch -- Runs in the plain Node voice engine process, outside Effect.
 
 import { CLEANUP_PROMPT, maxTokens, wrapTranscript } from "./cleanupPrompt.ts";
 import { fastCleanup, isFastCleanupEligible } from "./fastCleanup.ts";

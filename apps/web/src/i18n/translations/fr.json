@@ -23538,16 +23538,23 @@
   "f706aecb14cff5d5": ["Entrée : ", ["tokens"], ", ", ["cached"], " en cache"],
   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
   "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]],
-  "95465d95f496951c": "Téléchargement des modèles vocaux : {percent} %. Cliquez pour annuler.",
-  "51c59697d44bb05e": "Installation de la voix…",
-  "7eeddbc19eaef47a": "La configuration de la voix a échoué : {error} Cliquez pour réessayer.",
-  "505aede3f393ddf1": "Configurer la voix",
-  "a984bf8aa20a1209": "Configurer la voix locale ?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": [
+    "Téléchargement des modèles vocaux : ",
+    ["percent"],
+    " %. Cliquez pour annuler."
+  ],
+  "6d8c89268047d6bb": "Installation de la voix…",
+  "20bc9dcbcbbeb72b": [
+    "La configuration de la voix a échoué : ",
+    ["error"],
+    " Cliquez pour réessayer."
+  ],
+  "f7ee1519216bdda3": "Configurer la voix",
+  "d7754a30fa3bf8b5": "Configurer la voix locale ?",
+  "f18f598d9201968d": [
     "Environ ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " Go de modèles de reconnaissance vocale, de nettoyage et de voix seront téléchargés depuis Hugging Face et GitHub. Ensuite, la dictée et les réponses parlées fonctionnent entièrement sur cet ordinateur."

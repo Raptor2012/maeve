@@ -23439,16 +23439,15 @@
   "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " em cache"],
   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Saída: ", ["tokens"]],
-  "95465d95f496951c": "Baixando modelos de voz: {percent}%. Clique para cancelar.",
-  "51c59697d44bb05e": "Instalando a voz…",
-  "7eeddbc19eaef47a": "Falha ao configurar a voz: {error} Clique para tentar de novo.",
-  "505aede3f393ddf1": "Configurar voz",
-  "a984bf8aa20a1209": "Configurar a voz local?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": ["Baixando modelos de voz: ", ["percent"], "%. Clique para cancelar."],
+  "6d8c89268047d6bb": "Instalando a voz…",
+  "20bc9dcbcbbeb72b": ["Falha ao configurar a voz: ", ["error"], " Clique para tentar de novo."],
+  "f7ee1519216bdda3": "Configurar voz",
+  "d7754a30fa3bf8b5": "Configurar a voz local?",
+  "f18f598d9201968d": [
     "Isso baixa cerca de ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " GB de modelos de reconhecimento de fala, limpeza e voz do Hugging Face e do GitHub. Depois disso, o ditado e as respostas faladas funcionam inteiramente neste computador."

@@ -23501,16 +23501,23 @@
   "f706aecb14cff5d5": ["Eingabe: ", ["tokens"], ", ", ["cached"], " im Cache"],
   "4dfea773d58f15a8": ["Eingabe: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Ausgabe: ", ["tokens"]],
-  "95465d95f496951c": "Sprachmodelle werden heruntergeladen: {percent} %. Zum Abbrechen klicken.",
-  "51c59697d44bb05e": "Sprache wird installiert…",
-  "7eeddbc19eaef47a": "Einrichtung der Sprache fehlgeschlagen: {error} Zum Wiederholen klicken.",
-  "505aede3f393ddf1": "Sprache einrichten",
-  "a984bf8aa20a1209": "Lokale Sprache einrichten?",
-  "03939140c661b438": [
+  "810ad7fb23f27eb3": [
+    "Sprachmodelle werden heruntergeladen: ",
+    ["percent"],
+    " %. Zum Abbrechen klicken."
+  ],
+  "6d8c89268047d6bb": "Sprache wird installiert…",
+  "20bc9dcbcbbeb72b": [
+    "Einrichtung der Sprache fehlgeschlagen: ",
+    ["error"],
+    " Zum Wiederholen klicken."
+  ],
+  "f7ee1519216bdda3": "Sprache einrichten",
+  "d7754a30fa3bf8b5": "Lokale Sprache einrichten?",
+  "f18f598d9201968d": [
     "Dabei werden etwa ",
     {
       "i": 1,
-      "k": "_gt_value_1",
       "v": "v"
     },
     " GB an Spracherkennungs-, Bereinigungs- und Stimmmodellen von Hugging Face und GitHub heruntergeladen. Danach laufen Diktat und gesprochene Antworten vollständig auf diesem Computer."
