@@ -1,5 +1,5 @@
 # Maeve fork: opens an issue when T3 Code ships a stable release the fork is not rebased on.
-# The fork's base is read from its default branch name (voice-<version>).
+# The fork's base is the upstream version of its highest released tag (v<version>-voice.<n>.<m>).
 name: Upstream watch
 
 on:
@@ -21,15 +21,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           latest=$(gh release view -R pingdotgg/t3code --json tagName -q .tagName)
-          branch=$(gh api "repos/$REPO" -q .default_branch)
-          base="v${branch#voice-}"
+          base=$(gh release list -R "$REPO" --limit 200 --json tagName -q '.[].tagName' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-voice\.' | sed -E 's/-voice\..*$//' | sort -V | tail -1 || true)
+          if [ -z "$base" ]; then
+            echo "No released v*-voice.* tag found in $REPO." >&2
+            exit 1
+          fi
           echo "upstream $latest, fork base $base"
-          if [ "$latest" = "$base" ]; then exit 0; fi
+
+          prefix="Rebase onto T3 Code v"
+          # Closes open rebase issues for versions up to $1, except the one titled $2.
+          close_issues_up_to() {
+            gh issue list -R "$REPO" --state open --search "\"$prefix\" in:title" --limit 100 \
+              --json number,title -q '.[] | "\(.number)\t\(.title)"' \
+              | while IFS=$'\t' read -r number title; do
+                  case "$title" in "$prefix"*) ;; *) continue ;; esac
+                  [ "$title" = "$2" ] && continue
+                  version="${title#"$prefix"}"
+                  highest=$(printf '%s\n%s\n' "$version" "${1#v}" | sort -V | tail -1)
+                  if [ "$highest" = "${1#v}" ]; then
+                    gh issue close -R "$REPO" "$number" --comment "$3"
+                  fi
+                done
+          }
+
           newest=$(printf '%s\n%s\n' "${latest#v}" "${base#v}" | sort -V | tail -1)
-          if [ "v$newest" != "$latest" ]; then exit 0; fi
-          title="Rebase onto T3 Code $latest"
-          if gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number -q '.[].number' | grep -q .; then
+          if [ "v$newest" = "$base" ]; then
+            close_issues_up_to "$base" "" "The fork has a release on $base."
             exit 0
           fi
-          gh issue create -R "$REPO" --title "$title" --body "T3 Code $latest is out (https://github.com/pingdotgg/t3code/releases/tag/$latest). The fork is on $base. Rebase \`$branch\` onto \`$latest\` as a new \`voice-${latest#v}\` branch, run the checks, cut a Windows test tag, then make it the default branch."
+
+          title="$prefix${latest#v}"
+          if ! gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json title -q '.[].title' | grep -qxF "$title"; then
+            gh issue create -R "$REPO" --title "$title" --body "T3 Code $latest is out (https://github.com/pingdotgg/t3code/releases/tag/$latest). The fork's newest release is on $base. Rebase the voice branch onto \`$latest\` as a new \`voice-${latest#v}-live\` branch, run the checks, and cut a Windows test tag (\`$latest-voice.0.1\`). The default branch changes only after the test build is approved."
+          fi
+          close_issues_up_to "$latest" "$title" "Superseded by $title."
